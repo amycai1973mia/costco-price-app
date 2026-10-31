@@ -255,3 +255,10 @@
 > 记录64 推送后复验待补：push 后复查 https://amycai1973mia.github.io/costco-price-app/home.html 与根链接跳转，见下方补记。
 
 > 记录64 推送后复验：commit 67053a3 已 push；约40秒后 https://amycai1973mia.github.io/costco-price-app/home.html 返回 200 且含 goAlerts 与「未入库草稿 0 张」、演示词 0；根链接返回 200 且源码含转到 home.html 的脚本，确认为新版。
+
+## 2026-10-30 Firebase 云端总库自测（REST 接口，未在手机界面点按）
+- 注册测试账号 selftest+…@example.com：成功
+- 本人写待购 / 小票：200；按本人查询：各查到 1 条
+- 冒用别人 userId 写：403；待购多出字段写：403；不登录读：403；不带条件查全部：PERMISSION_DENIED；写未开放集合 deals：403
+- 三个页面内联脚本语法检查：通过
+- 网址：https://amycai1973mia.github.io/costco-price-app/home.html

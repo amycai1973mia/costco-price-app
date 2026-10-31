@@ -29,23 +29,24 @@
   <section id="view-home">
     <h1>Costco 小票助手</h1>
     <p class="sub">只有几个大入口。<br>填东西、查东西，都点进去下一层再做。</p>
-    <div class="stats" id="homeStats">未入库草稿 0 张 · 待购草稿 0 件</div>
+    <div class="stats" id="homeStats">云端已入库：读取中…</div>
 
     <a class="entry red" href="./index.html?view=receipts">🧾 已买小票<small>点进去：拍照录小票、查以前入库的小票</small></a>
     <a class="entry blue" href="./wishlist.html">🛒 待购清单<small>未来想买、等打折再买的东西</small></a>
     <button type="button" class="entry orange" id="goAlerts">🔔 我的提醒<small>待购打折了、买过的降价了，在这里提醒</small></button>
     <button type="button" class="entry grey" id="goAdmin">⚙️ 运营后台<small>只有运营者能看见，客户看不到</small></button>
 
-    <p class="note">手机版还没连上后台总数据库，确认后先存未入库草稿（待同步，未进总库），不叫已入库。</p>
+    <p class="note">☁️ 已连上云端总库：核对后点确认就是<b>已入库</b>，换手机登录同一账号也能查到。<span id="whoami"></span> <a href="#" id="logoutLink">退出登录</a></p>
 
-    <div class="panel" id="alertsPanel" style="display:none"><b>🔔 我的提醒</b><p>提醒要在后台总数据库里，把打折数据和已入库小票、待购对上后才会生成。手机版还没连上总库，所以这里暂时看不到真提醒；请在后台总库版登录后查看。</p><button type="button" class="panelBack">🏠 返回主菜单</button></div>
+    <div class="panel" id="alertsPanel" style="display:none"><b>🔔 我的提醒</b><p>提醒要在云端总库里，把打折数据和已入库小票、待购对上后才会生成。打折数据还在接入中，接好后提醒会显示在这里。</p><button type="button" class="panelBack">🏠 返回主菜单</button></div>
     <div class="panel" id="adminPanel" style="display:none"><b>⚙️ 运营后台</b><p>运营后台在后台总库版里，只有运营者账号能进，普通账号进去会提示无权访问。手机公开页不能直接进真后台。</p><button type="button" class="panelBack">🏠 返回主菜单</button></div>
   </section>
   <p class="footer">Costco 小票助手</p>
 </div>
 <script>
-async function countIDB(dbName,storeName){try{if(indexedDB.databases){const ds=await indexedDB.databases();if(!ds.some(d=>d.name===dbName))return 0;}const db=await new Promise((res,rej)=>{const rq=indexedDB.open(dbName,1);rq.onsuccess=()=>res(rq.result);rq.onerror=()=>rej(rq.error);});if(!db.objectStoreNames.contains(storeName)){db.close();return 0;}const n=await new Promise((res,rej)=>{const rq=db.transaction(storeName,'readonly').objectStore(storeName).count();rq.onsuccess=()=>res(rq.result||0);rq.onerror=()=>rej(rq.error);});db.close();return n;}catch(e){return 0;}}
-async function updateStats(){const a=await countIDB('costco-receipts','receipts');const b=await countIDB('costco-wishlist','wishlist');document.getElementById('homeStats').textContent='未入库草稿 '+a+' 张 · 待购草稿 '+b+' 件';}
+const CloudP=import('./firebase-app.js').then(()=>window.Cloud);
+async function updateStats(){const el=document.getElementById('homeStats');try{const C=await CloudP;const u=await C.requireUser();document.getElementById('whoami').textContent='当前账号：'+u.email+'。';const a=(await C.receiptsAll()).length,b=(await C.wishAll()).length;el.textContent='云端已入库：小票 '+a+' 张 · 待购 '+b+' 件';}catch(e){el.textContent='云端总库暂时连不上：'+(e.message||e);}}
+document.getElementById('logoutLink').addEventListener('click',async e=>{e.preventDefault();const C=await CloudP;await C.logout();location.reload();});
 function showPanel(id){document.getElementById('alertsPanel').style.display=id==='alertsPanel'?'block':'none';document.getElementById('adminPanel').style.display=id==='adminPanel'?'block':'none';document.getElementById(id).scrollIntoView({behavior:'smooth',block:'center'});}
 document.getElementById('goAlerts').addEventListener('click',()=>showPanel('alertsPanel'));
 document.getElementById('goAdmin').addEventListener('click',()=>showPanel('adminPanel'));
