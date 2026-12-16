@@ -1,14 +1,783 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="robots" content="noindex"><meta name="theme-color" content="#005daa">
-<title>Costco 价格调整</title><link rel="stylesheet" href="style.css?v=2"></head>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Costco 小票助手</title>
+<script>if(/^https?:$/.test(location.protocol)&&new URLSearchParams(location.search).get('view')!=='receipts'){location.replace('./home.html');}</script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="parser.js"></script>
+<script src="preprocess.js"></script>
+<style>
+body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:#f6f6f6;color:#111;font-size:20px;line-height:1.5}
+main{max-width:820px;margin:0 auto;padding:18px}
+h1{font-size:30px;margin:8px 0} .card{background:#fff;border-radius:16px;padding:18px;margin:14px 0;box-shadow:0 1px 6px #0002}
+button,.filebtn{display:block;width:100%;box-sizing:border-box;font-size:24px;padding:18px;border:0;border-radius:14px;background:#005daa;color:#fff;text-align:center;margin:12px 0;cursor:pointer}
+button:disabled{background:#999}
+.filebtn{background:#0a7a42}
+input[type=file]{display:none}
+img.preview{max-width:100%;border-radius:12px}
+.progress{height:22px;background:#e5e5e5;border-radius:99px;overflow:hidden}
+.progress>i{display:block;height:100%;background:#005daa;width:0%}
+.warn{background:#fff3a3 !important}
+table{width:100%;border-collapse:collapse;font-size:19px}
+th,td{border-bottom:1px solid #ddd;padding:10px 6px;text-align:left;vertical-align:top}
+.small{font-size:17px;color:#444} .big{font-size:22px;font-weight:700}
+.disc{color:#b00020;font-weight:700} .note{font-size:16px;color:#0a7a42} .note2{font-size:16px;color:#666}
+.notice{background:#e8f3ff;border:1px solid #9ec5ea;border-radius:12px;padding:12px}
+input.field{width:100%;box-sizing:border-box;font-size:22px;padding:14px 12px;border:2px solid #888;border-radius:10px;background:#fff;min-height:56px}
+input.field.warn{background:#fff3a3;border-color:#b58900}
+.fieldwrap{padding:6px 0}
+label.flabel{font-size:17px;color:#333;font-weight:700;display:block;margin-bottom:4px}
+.savebtn{background:#0a7a42!important;font-size:26px!important}
+.restartbtn{background:#fff!important;color:#b00020!important;border:2px solid #b00020!important;font-size:22px!important;padding:14px}
+.delbtn{background:#b00020;font-size:18px;padding:12px}
+.clearbtn{background:#666;font-size:18px;padding:12px}
+#saveMsg{font-size:24px;font-weight:700;color:#0a7a42;background:#e6f4ea;border-radius:12px;padding:14px;display:none}
+.rec{border:1px solid #ddd;border-radius:12px;padding:12px;margin:10px 0;background:#fff}
+.cambtn{background:#0a7a42!important}
+.thumbs{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0}
+.thumb{width:150px;border:2px solid #ccc;border-radius:12px;padding:8px;background:#fafafa;text-align:center}
+.thumb img{width:100%;height:110px;object-fit:cover;border-radius:8px}
+.thumb .tname{font-size:15px;color:#333;word-break:break-all;margin:6px 0}
+.thumbdel{background:#b00020;font-size:17px;padding:10px;margin:6px 0}
+.rowdelbtn{background:transparent;color:#b00020;font-size:26px;line-height:1;padding:4px 0;margin:0;width:34px;height:38px;display:inline-block;border-radius:8px}
+.rowdelbtn:active{background:#ffe3e3}
+/* 核对页清爽一行版：一件商品一行，代码|名称|金额同行全显 */
+table.items{width:100%;border-collapse:collapse;table-layout:fixed;font-size:19px}
+table.items th,table.items td{border-bottom:1px solid #ddd;padding:5px 3px;text-align:left;vertical-align:middle;overflow:hidden}
+table.items th{font-size:17px;color:#333;padding:6px 3px}
+input.field.itemfield{font-size:19px;padding:8px 6px;min-height:44px;border-width:1.5px;border-radius:8px}
+input.field.f-discount{font-size:17px;padding:5px 6px;min-height:36px;border-width:1.5px;border-radius:8px;color:#d6336c;font-weight:700;width:100%}
+tr.discrow td{padding:2px 3px 6px;border-bottom:1px solid #eee;background:#fff}
+.disc-label{color:#d6336c;font-size:16px;font-weight:700;white-space:nowrap}
+.noteTxt{font-size:14px;line-height:1.3}
+#undoBox{display:none;margin:8px 0}
+#undoDel{width:auto;display:inline-block;font-size:17px;padding:9px 14px;margin:0;background:#666}
+@media (max-width:480px){
+  main{padding:10px} .card{padding:12px 10px}
+  table.items{font-size:17px}
+  input.field.itemfield{font-size:17px;padding:7px 4px;min-height:42px}
+  .rowdelbtn{width:28px;font-size:24px}
+}
+.dupnote{font-size:15px;color:#8a6d00;background:#fff3a3;border-radius:8px;padding:6px;margin-top:6px}
+.albumbtn{background:#005daa!important}
+.addbtn{background:#eef4fb!important;color:#005daa!important;border:2px solid #005daa!important;font-size:21px!important;padding:14px}
+tr.manualrow td{background:#eaf3ff}
+.fee-manual{background:#eaf3ff}
+.manualtag{font-size:14px;color:#005daa;font-weight:700}
+#photoConfirm,#askMore,#donePanel{display:none;border:3px solid #005daa;border-radius:14px;padding:14px;margin:14px 0;background:#eef6ff}
+#donePanel{border-color:#0a7a42;background:#e6f4ea}
+#pendingImg{max-width:100%;border-radius:12px;margin:10px 0}
+.okbtn{background:#0a7a42!important}.retakebtn{background:#b58900!important}.morebtn{background:#0a7a42!important}
+table.fees{width:100%;border-collapse:collapse;table-layout:fixed} table.fees td{padding:5px 3px;border-bottom:1px solid #eee}
+tr.feerow td{padding:2px 3px 6px;border-bottom:1px solid #eee;background:#fff}
+input.field.f-fee-name{font-size:16px;padding:5px 6px;min-height:34px;border-width:1.5px;border-radius:8px;width:100%}
+input.field.f-fee-amount{font-size:17px;padding:5px 6px;min-height:36px;border-width:1.5px;border-radius:8px;color:#3d5a80;font-weight:600;width:100%}
+.fee-label{color:#3d5a80;font-size:15px;font-weight:600;white-space:nowrap}
+tr.feerow td{background:#f4f7fb}
+.subtotalbar{position:sticky;bottom:8px;z-index:5;background:#eef6ff;border:3px solid #005daa;border-radius:14px;padding:12px;margin:14px 0;box-shadow:0 2px 10px #0003}
+.subtotalbar.sb-warn{background:#fff3a3;border-color:#b58900}
+.subtotalbar .sb-title{font-size:20px;font-weight:800}
+.subtotalbar .sb-main{font-size:21px;font-weight:700;margin-top:4px}
+.subtotalbar .sb-cmp{font-size:18px;margin-top:4px}
+.entry{display:block;width:100%;box-sizing:border-box;text-align:left;border:0;border-radius:16px;padding:20px 18px;margin:0 0 14px;font-size:24px;font-weight:700;cursor:pointer;line-height:1.35;color:#fff;text-decoration:none}
+.entry small{display:block;font-size:16px;font-weight:400;margin-top:5px}
+.e-red{background:#c8102e}.e-blue{background:#005daa}.e-orange{background:#e65100}.e-grey{background:#eceff1;color:#263238;border:2px solid #b0bec5}
+.stats{font-size:17px;background:#f4f6f8;border-radius:12px;padding:10px 12px;margin-bottom:16px}
+.homepanel{border:2px solid #005daa;border-radius:12px;padding:14px;margin:12px 0;background:#eef6ff}
+</style>
+</head>
 <body>
-<header class="top"><h1>Costco 价格调整</h1></header>
 <main>
-  <a class="big hero btn-blue" href="wishlist.html" data-testid="go-wishlist">🛒 待购清单<small>拍价签或手工录入想买的东西</small></a>
-  <a class="big hero btn-red" href="receipts.html" data-testid="go-receipts">🧾 已买小票<small>拍小票或手工录入买过的东西</small></a>
-  <p class="foot">所有资料只存在这台手机的浏览器里，照片不上传。</p>
+<section id="homeView">
+<h1>Costco 小票助手</h1>
+<p class="small">点一个大入口进去，再拍照、填写或查询。</p>
+<div class="stats" id="homeStats">云端已入库：读取中…</div>
+<button type="button" class="entry e-red" id="goReceiptsHome">🧾 已买小票<small>拍照录小票、手工录入、查已入库小票</small></button>
+<button type="button" class="entry e-blue" id="goWishlistHome">🛒 待购清单<small>未来想买、等打折再买的东西</small></button>
+<button type="button" class="entry e-orange" id="goAlertsHome">🔔 我的提醒<small>待购打折、买过的降价提醒</small></button>
+<button type="button" class="entry e-grey" id="goAdminHome">⚙️ 运营后台<small>运营者管理用户、订阅和打折数据</small></button>
+<div class="homepanel" id="alertsPanel" style="display:none"><div class="big">🔔 我的提醒</div><p class="small">提醒要在云端总库里，把打折数据和已入库小票、待购对上后才会生成。打折数据还在接入中，接好后提醒会显示在这里。</p><button type="button" class="addbtn panelBackHome">🏠 返回主菜单</button></div>
+<div class="homepanel" id="adminPanel" style="display:none"><div class="big">⚙️ 运营后台</div><p class="small">运营后台在后台总库版里，只有运营者账号能进，普通账号进去会提示无权访问。手机公开页不能直接进真后台；请在服务器电脑打开后台总库版（http://127.0.0.1:5004），用运营者账号登录后从首页进「运营后台」。</p><button type="button" class="addbtn panelBackHome">🏠 返回主菜单</button></div>
+</section>
+<section id="receiptView" style="display:none">
+<button type="button" id="topBackHome" class="addbtn">🏠 返回主菜单</button>
+<p class="notice">☁️ 已连上云端总库。照片识别在手机上做，可能要等几十秒。核对阶段叫<b>待确认</b>；点确认后就<b>已入库</b>（存进云端总库），查询也查云端总库。</p>
+<div class="card" id="receiptMenu">
+  <div class="big">已买小票</div>
+  <p class="small">第一行在下面拍照或从相册选；第二行手工录入（点进去再填）；下面可以查已入库小票。和待购是同一套节奏：先进待确认核对；确认后就入库（云端总库）。</p>
+  <button type="button" id="goManualReceipt" class="addbtn">✍️ 第二行：手工录入小票（点进去再填）</button>
+  <button type="button" id="goReceiptRecords" class="addbtn">🔍 查询已入库小票（云端总库）</button>
+</div>
+<div class="card" id="manualCard" style="display:none">
+  <div class="big">✍️ 手工录入小票（下一层）</div>
+  <p class="small">填购买日期、门店和每件代码/名称/价格。点「填好了，去核对」会先进核对页，不会直接入库；核对页确认后先保存为已入库小票（云端总库），不算已入库。</p>
+  <label class="flabel">门店代码</label><input class="field" id="mStore" inputmode="numeric" placeholder="例如 255">
+  <label class="flabel">购买日期（只打数字）</label><input class="field" id="mDate" inputmode="numeric" placeholder="例如 20261003">
+  <label class="flabel">小计 $（可留空）</label><input class="field" id="mSubtotal" inputmode="decimal">
+  <label class="flabel">税 TAX $（可留空）</label><input class="field" id="mTax" inputmode="decimal">
+  <label class="flabel">总计 $（可留空）</label><input class="field" id="mTotal" inputmode="decimal">
+  <div id="mItems"></div>
+  <button type="button" id="mAddItem" class="addbtn">＋ 加一行商品</button>
+  <button type="button" id="mGoConfirm" class="savebtn">填好了，去核对 →</button>
+  <button type="button" id="mBack" class="restartbtn">← 返回（不录入）</button>
+</div>
+
+<div class="card">
+  <div class="big">第 1 步：拍照或从相册选小票（可以选多张）</div>
+  <p class="small">小票比较长、一次拍不下时，可以分成 2～3 张拍：先拍上半段，再拍下半段。<b>拍照是一张一张来</b>：拍完一张先确认这张行不行，再问您还要不要再拍下一张；拍够了再一起识别。</p>
+  <label class="filebtn cambtn" for="fileCamera">📷 拍照（打开相机，现场拍一张）</label>
+  <input id="fileCamera" type="file" accept="image/*" capture="environment">
+  <label class="filebtn albumbtn" for="fileAlbum">🖼 从相册选（打开相册，可以一次勾选多张）</label>
+  <input id="fileAlbum" type="file" accept="image/*" multiple>
+  <p class="small">两个入口分开：点绿色「📷 拍照」会打开相机，拍一张确认一张；点蓝色「🖼 从相册选」打开相册，可以一次勾多张。选错了，在下面缩略图里点「删除这张」即可。</p>
+  <div id="photoConfirm">
+    <div class="big">这张拍得行吗？</div>
+    <p class="small">请看清这张照片：小票字看得清、没有拍歪，就点「这张行」；不清楚就重拍。</p>
+    <img id="pendingImg" alt="刚刚拍的小票照片">
+    <button type="button" id="usePhoto" class="okbtn">✓ 这张行，用这张</button>
+    <button type="button" id="retakePhoto" class="retakebtn">↻ 不行，重拍这张</button>
+  </div>
+  <div id="askMore">
+    <div class="big" id="askMoreText">还要再拍一张吗？</div>
+    <p class="small">长小票还没拍完，就再拍下一段（记得和上一张留一点重叠）；已经拍够了，就开始识别。</p>
+    <button type="button" id="morePhoto" class="morebtn">📷 再拍一张</button>
+    <button type="button" id="donePhotos">✓ 拍够了，开始识别</button>
+  </div>
+  <div id="thumbs" class="thumbs" aria-label="已选照片列表"></div>
+  <div id="fname" class="small"></div>
+  <div class="big" style="margin-top:16px">第 2 步：全部选好后一起识别</div>
+  <button id="start" disabled>全部选好了，开始识别</button>
+  <div id="status" class="big">还没有选照片：请先点「📷 拍照」或「🖼 从相册选」</div>
+  <div class="progress"><i id="bar"></i></div>
+  <p class="small">提示：拍的时候让小票尽量占满画面、拍正一点、光线亮一点，识别会更准。正在识别时请不要关掉页面。</p>
+</div>
+
+<div class="card" id="result" style="display:none">
+  <p class="big" id="confirmBanner" style="background:#fff8db;border:2px solid #e67700;border-radius:12px;padding:14px">共识别到 0 件，请核对</p>
+  <div class="big">第 3 步：核对，有错就点一下改</div>
+  <p class="small">点日期、代码、价格这些数字框，会自动弹出数字键盘。带 ⚠ 的地方请重点核对。</p>
+  <table>
+    <tr><th>门店代码</th><td><input class="field" id="store" inputmode="numeric" type="text" autocomplete="off" placeholder="例如 255"></td></tr>
+    <tr><th>购买日期</th><td><input class="field" id="date" inputmode="numeric" type="text" autocomplete="off" placeholder="例如 2026/10/03"><div class="small">只打数字就行，不用打斜杠：打 20261003，会自动变成 2026/10/03。打错了按退格删掉重打。</div><div id="dateHint" class="small warn" style="display:none"></div></td></tr>
+  </table>
+  <h2 style="font-size:24px">商品列表</h2>
+  <p class="small">每件一行：代码、名称、金额都在一行，点一下就能改；代码和价格点一下会弹数字键盘。长小票分几张拍时，接缝处重复拍到的同一段，程序会自动认出并去掉，不用您手工删；下面会有一句提示告诉您自动去掉了几行。折扣用粉红字、环保费/押金用灰蓝字小行跟在所属商品下面（费用不是减价），顺序跟小票一样。每行最右边的小 ✕ 只是您核对时改错用的（例如认多了一行才点它），不是让您去删接缝重复的。</p>
+  <table class="items"><colgroup><col style="width:25%"><col style="width:43%"><col style="width:23%"><col style="width:9%"></colgroup><thead><tr><th>代码</th><th>名称</th><th>金额 $</th><th aria-label="删除"></th></tr></thead><tbody id="items"></tbody></table>
+  <div id="undoBox"><button type="button" id="undoDel">↩ 恢复刚刚删掉的那一行</button></div>
+  <button type="button" id="addItemBtn" class="addbtn">＋ 加一行商品（小票上有、这里没认出来的，点这里手填）</button>
+  <button type="button" id="addFeeBtn" class="addbtn">＋ 加一行费用（环保费 / 押金，会加在最后一件商品下面）</button>
+  <p class="small">环保费 ENVIRO FEE、押金 DEPOSIT 不是商品、不算件数：它们不是减价，用灰蓝字小行直接跟在它所属的那件商品下面，顺序和小票上印的一样。要手加费用，点上面「＋ 加一行费用」，会加在最后一件商品下面。</p>
+  <h2 style="font-size:24px">最后核对：件数 · 小计 · 税 · 总计</h2>
+  <table>
+    <tr><th>商品件数</th><td><input class="field" id="countInput" inputmode="numeric" type="text" autocomplete="off" placeholder="例如 5"></td></tr>
+    <tr><th>小计 $</th><td><input class="field" id="subtotal" inputmode="decimal" type="text" autocomplete="off" placeholder="例如 90.91"></td></tr>
+    <tr><th>税 TAX $</th><td><input class="field" id="tax" inputmode="decimal" type="text" autocomplete="off" placeholder="例如 2.88"></td></tr>
+    <tr><th>总计 $</th><td><input class="field" id="total" inputmode="decimal" type="text" autocomplete="off" placeholder="例如 93.79"></td></tr>
+  </table>
+  <div id="subtotalBar" class="subtotalbar" aria-live="polite">
+    <div class="sb-title">小计栏（您改一个数，这里马上跟着变）</div>
+    <div class="sb-main" id="sbMain">录入总计：还没算出来</div>
+    <div class="sb-cmp" id="sbCompare">跟小票上的金额对比会显示在这里。</div>
+  </div>
+  <p id="count" class="big"></p>
+  <p id="amount" class="small"></p>
+  <p id="fullAmount" class="big"></p>
+  <div id="dedupBox"></div>
+  <button id="retryPaddle" style="display:none">还是不准？换更强的识别再试一次（第一次慢一点）</button>
+  <div class="big" style="margin-top:18px">第 4 步：待确认（核对无误后入库）</div>
+  <p class="small">这里是<b>待确认</b>：没点下面按钮，就不会保存。点确认后，就<b>已入库小票（云端总库）</b>。</p>
+  <button id="saveBtn" class="savebtn">确认内容无误，入库</button>
+  <button type="button" id="restartBtn" class="restartbtn">识别太差，重新再来（放弃这次，重新拍）</button>
+  <p class="small">识别错得太多、不想一条条改时，点上面这个「重新再来」：会先问您一句确认，确认后清掉这次的照片和核对内容，回到最开始重新拍。<b>已入库的小票不会动。</b></p>
+  <div id="saveMsg" role="status"></div>
+  <div id="donePanel">
+    <div class="big" id="doneText">已入库（云端总库）✓</div>
+    <p class="small">这张已入库，存进云端总库了。下面点「返回主菜单」，本次照片和核对内容会清空；在「查询已入库小票」里能查到。</p>
+    <button type="button" id="backHome" class="savebtn">🏠 返回主菜单（清空本次，准备下一张）</button>
+    <button type="button" id="doneQuery" class="addbtn">🔍 查询已入库小票</button>
+  </div>
+  <details><summary class="small">查看识别到的原始文字（核对用）</summary><pre id="raw" style="white-space:pre-wrap;font-size:14px"></pre></details>
+</div>
+
+<div class="card" id="recordsCard" style="display:none">
+  <div class="big">已入库小票（云端总库）</div>
+  <p class="small">这里是云端总库里您账号下已入库的小票。没点确认的识别结果，刷新页面就没了。</p>
+  <button id="refreshRecords">刷新已入库小票</button>
+  <div id="recordsTools"><label class="flabel">按日期 / 名称 / 代码 / 价格查（在已入库小票里筛）</label><input class="field" id="recordSearch" placeholder="例如 2026/10、PEROGIES、1694477 或 16.99"><p class="small">查询会在下面已入库列表里筛选；每一张下面有删除，点删除会先问一句确认。删除会从云端总库删掉。</p></div>
+  <div id="records"></div>
+  <button id="clearRecords" class="clearbtn">清空全部已入库小票</button>
+</div>
+<p class="small">网页试用版：手机上 OCR（Tesseract.js）+ Costco 固定版式解析。识别引擎和后台总库版（RapidOCR）不同，效果可能有差别，以人工核对为准。</p>
+</section>
 </main>
-<script src="app.js?v=2"></script>
-</body></html>
+<script>
+let selectedFiles=[]; // [{file,url}] 按用户选入顺序识别、合并
+let _ocrRunning=false;
+const $=id=>document.getElementById(id);
+function updateSelectionUI(){
+  const n=selectedFiles.length;
+  $('start').disabled=_ocrRunning||!n;
+  $('start').textContent=n?`全部选好了，开始识别（共 ${n} 张）`:'全部选好了，开始识别';
+  $('fname').textContent=n?`已选 ${n} 张照片，顺序就是下面从左到右的顺序。全部选好后，点第 2 步大按钮一起识别。`:'还没有选照片。';
+  if(!_ocrRunning && n) $('status').textContent=`已选 ${n} 张，点「全部选好了，开始识别」`;
+  if(!_ocrRunning && !n) $('status').textContent='还没有选照片：请先点「📷 拍照」或「🖼 从相册选」';
+}
+function renderThumbs(){
+  const box=$('thumbs'); box.innerHTML='';
+  selectedFiles.forEach((entry,idx)=>{
+    const div=document.createElement('div'); div.className='thumb';
+    div.innerHTML=`<img alt="已选第${idx+1}张小票照片"><div class="tname">第 ${idx+1} 张<br></div><button type="button" class="thumbdel">删除这张</button>`;
+    div.querySelector('img').src=entry.url;
+    div.querySelector('.tname').append(document.createTextNode(entry.file.name||'照片'));
+    div.querySelector('.thumbdel').addEventListener('click',()=>{
+      const removed=selectedFiles.splice(idx,1)[0];
+      if(removed) URL.revokeObjectURL(removed.url);
+      renderThumbs(); updateSelectionUI();
+    });
+    box.appendChild(div);
+  });
+  updateSelectionUI();
+}
+function addFiles(fileList){
+  const files=[...(fileList||[])];
+  for(const f of files){
+    if(!f) continue;
+    selectedFiles.push({file:f,url:URL.createObjectURL(f)});
+  }
+  renderThumbs();
+}
+let _pendingCapture=null;
+function showPendingCapture(file){
+  if(_pendingCapture) URL.revokeObjectURL(_pendingCapture.url);
+  _pendingCapture={file:file,url:URL.createObjectURL(file)};
+  $('pendingImg').src=_pendingCapture.url;
+  $('photoConfirm').style.display='block'; $('askMore').style.display='none';
+  $('photoConfirm').scrollIntoView({behavior:'smooth',block:'center'});
+}
+$('fileCamera').addEventListener('change',e=>{ const f=e.target.files&&e.target.files[0]; e.target.value=''; if(f) showPendingCapture(f); });
+$('fileAlbum').addEventListener('change',e=>{ addFiles(e.target.files); e.target.value=''; const am=$('askMore'); if(am) am.style.display='none'; });
+$('usePhoto').addEventListener('click',()=>{
+  if(!_pendingCapture) return;
+  selectedFiles.push({file:_pendingCapture.file,url:_pendingCapture.url}); _pendingCapture=null;
+  $('photoConfirm').style.display='none'; renderThumbs();
+  $('askMoreText').textContent=`已收好 ${selectedFiles.length} 张。还要再拍一张吗？`;
+  $('askMore').style.display='block'; $('askMore').scrollIntoView({behavior:'smooth',block:'center'});
+});
+$('retakePhoto').addEventListener('click',()=>{
+  if(_pendingCapture){ URL.revokeObjectURL(_pendingCapture.url); _pendingCapture=null; }
+  $('photoConfirm').style.display='none'; $('fileCamera').click();
+});
+$('morePhoto').addEventListener('click',()=>{ $('askMore').style.display='none'; $('fileCamera').click(); });
+$('donePhotos').addEventListener('click',()=>{ $('askMore').style.display='none'; if(selectedFiles.length&&!_ocrRunning) $('start').click(); });
+
+
+function mergeParsedReceipts(parts){
+  // 自动接缝去重在 parser.js 的 dedupeMergeParts：前图末尾与后图开头连续重合才删，
+  // 并用小票件数+小计金额闭环选重叠长度；单行/不在接缝的同款重复（如买两件BOUNTY）不自动删。
+  if(typeof dedupeMergeParts==='function') return dedupeMergeParts(parts);
+  return {items:[],items_sum:0,amount_diff:null,amount_mismatch:false,store_code:'',purchase_date:'',total:null,subtotal:null,expected_item_count:null,product_count:0,count_mismatch:false,auto_removed_items:[],auto_removed_count:0,parts_count:(parts||[]).length};
+}
+
+function formatDateDigits(v){
+  const d=String(v||'').replace(/\D/g,'').slice(0,8);
+  if(d.length<=4) return d;
+  if(d.length<=6) return d.slice(0,4)+'/'+d.slice(4);
+  return d.slice(0,4)+'/'+d.slice(4,6)+'/'+d.slice(6,8);
+}
+function validateDateField(keepRecognitionWarn){
+  const el=$('date'); if(!el) return true;
+  const hint=$('dateHint'); const v=el.value.trim(); const d=v.replace(/\D/g,'');
+  let msg='', bad=false;
+  if(d.length===8){
+    const mo=parseInt(d.slice(4,6),10), day=parseInt(d.slice(6,8),10);
+    if(!(mo>=1&&mo<=12)){ bad=true; msg='⚠ 月份不对：月份应该是 1～12，请核对改一下。'; }
+    else if(!(day>=1&&day<=31)){ bad=true; msg='⚠ 日期不对：日子应该是 1～31，请核对改一下。'; }
+  } else if(d.length>0){
+    // 还没打完不算错、不卡住；只在月份已打完且明显超范围时提醒
+    if(d.length>=6){ const mo=parseInt(d.slice(4,6),10); if(!(mo>=1&&mo<=12)){ bad=true; msg='⚠ 月份不对：月份应该是 1～12，请核对改一下。'; } }
+    if(!bad && d.length>=4 && d.length<8){ msg='日期还没打完：请继续把月份和日子打完（共 8 位数字）。'; }
+  }
+  if(hint){ hint.style.display=msg?'block':'none'; hint.textContent=msg; }
+  if(bad) el.classList.add('warn');
+  else if(!keepRecognitionWarn) el.classList.remove('warn');
+  else if(d.length===8 && !bad) { /* 识别置信低时 render 已加 warn，保留给用户核对，不因格式对就静默去掉 */ }
+  return !bad;
+}
+// 日期只打数字、自动带斜杠：在 render 之后绑定（元素已存在）
+document.addEventListener('DOMContentLoaded',()=>{});
+setTimeout(()=>{
+  const el=$('date'); if(!el||el.dataset.maskBound) return; el.dataset.maskBound='1';
+  el.addEventListener('input',()=>{
+    const formatted=formatDateDigits(el.value);
+    if(el.value!==formatted) el.value=formatted;
+    validateDateField(false);
+  });
+  el.addEventListener('blur',()=>validateDateField(false));
+},0);
+
+function warnCell(v,conf,emptyText){
+  const bad=(v===''||v===null||v===undefined||(conf!==undefined&&conf<0.85));
+  const txt=(v===''||v===null||v===undefined)?(emptyText||'没认出来'):String(v);
+  return {txt: bad? (txt+' ⚠ 请核对') : txt, bad};
+}
+$('start').addEventListener('click',async()=>{
+  if(!selectedFiles.length||_ocrRunning) return;
+  _ocrRunning=true; $('start').disabled=true; $('result').style.display='none';
+  $('bar').style.width='2%';
+  let worker=null;
+  try{
+    worker=await Tesseract.createWorker('eng',1,{
+      logger:m=>{
+        if(typeof m.progress==='number' && _currentOcrTotal){
+          const overall=((_currentOcrIndex)+m.progress)/_currentOcrTotal;
+          $('bar').style.width=Math.round(5+overall*90)+'%';
+          $('status').textContent=`正在识别第 ${_currentOcrIndex+1}/${_currentOcrTotal} 张… ${(m.status||'识别中')}`;
+        }
+      }
+    });
+    async function ocr(canvas){
+      const {data}=await worker.recognize(canvas);
+      const lines=(data.text||'').split(/\n/).map(s=>s.trim()).filter(Boolean).map(s=>({text:s,conf:(data.confidence?data.confidence/100:0.5)}));
+      return {r:parseReceipt(lines), text:data.text||''};
+    }
+    const parts=[], rawParts=[], preps=[];
+    _currentOcrTotal=selectedFiles.length;
+    for(let i=0;i<selectedFiles.length;i++){
+      _currentOcrIndex=i;
+      const entry=selectedFiles[i];
+      $('status').textContent=`正在识别第 ${i+1}/${selectedFiles.length} 张…（先找小票、拉正）`;
+      $('bar').style.width=Math.round(5+(i/selectedFiles.length)*90)+'%';
+      const prep=await preprocessReceipt(entry.file);
+      preps.push(prep);
+      $('status').textContent=`正在识别第 ${i+1}/${selectedFiles.length} 张…`;
+      let best=await ocr(prep.grayCanvas);
+      const needSecond = best.r.count_mismatch || best.r.total===null || (best.r.amount_mismatch&&Math.abs(best.r.amount_diff)>1) || best.r.product_count<3;
+      if(needSecond){
+        $('status').textContent=`第 ${i+1}/${selectedFiles.length} 张第一遍还没对齐，正在自动换一种方式再认一次…`;
+        const second=await ocr(prep.otsuCanvas);
+        if(scoreParsed(second.r)>scoreParsed(best.r)) best=second;
+      }
+      best=await tryPaddleFallback(prep,best,false);
+      parts.push(best.r); rawParts.push(`【第 ${i+1} 张照片】\n`+(best.text||'')); preps[preps.length-1]=prep;
+      $('bar').style.width=Math.round(5+((i+1)/selectedFiles.length)*90)+'%';
+      $('status').textContent=`已识别完第 ${i+1}/${selectedFiles.length} 张`+(i+1<selectedFiles.length?`，继续下一张…`:'，正在合并结果…');
+    }
+    if(worker){ await worker.terminate(); worker=null; }
+    const merged=mergeParsedReceipts(parts);
+    const raw=rawParts.join('\n\n');
+    _lastPreps=preps; _lastPrep=preps[0]||null; _lastParts=parts; _lastRawParts=rawParts;
+    _lastBest={r:merged,text:raw};
+    render(merged,raw);
+    const rb=$('retryPaddle'); if(rb){ rb.style.display='block'; }
+    $('status').textContent=`识别完成（共 ${selectedFiles.length} 张已合并），请往下核对结果`; $('bar').style.width='100%';
+  }catch(err){
+    $('status').textContent='识别没成功：'+(err&&err.message?err.message:err)+' 请换一张更清楚的照片再试。';
+  }finally{
+    if(worker){ try{await worker.terminate();}catch(e){} }
+    _ocrRunning=false; _currentOcrTotal=0;
+    $('start').disabled=!selectedFiles.length;
+    $('start').textContent=selectedFiles.length?`全部选好了，开始识别（共 ${selectedFiles.length} 张）`:'全部选好了，开始识别';
+  }
+});
+let _currentOcrIndex=0, _currentOcrTotal=0;
+
+let _lastPrep=null, _lastBest=null, _paddleOcr=null, _lastPreps=[], _lastParts=[], _lastRawParts=[], _expectedCount=null;
+function paddleItemsToLines(items){
+  const toks=(items||[]).map(it=>{
+    const poly=it.poly||it.box||[]; let xs=[],ys=[];
+    if(Array.isArray(poly)) for(const pt of poly){ if(Array.isArray(pt)){xs.push(pt[0]);ys.push(pt[1]);} }
+    const cy=ys.length?ys.reduce((a,b)=>a+b,0)/ys.length:0, cx=xs.length?Math.min(...xs):0, h=ys.length?(Math.max(...ys)-Math.min(...ys)):20;
+    return {text:String(it.text||'').trim(), conf:(typeof it.score==='number'?it.score:0.7), cx, cy, h};
+  }).filter(x=>x.text);
+  toks.sort((a,b)=>a.cy-b.cy||a.cx-b.cx);
+  const lines=[];
+  for(const tk of toks){
+    const tol=Math.max(15, tk.h*0.6);
+    if(lines.length && Math.abs(tk.cy-lines[lines.length-1].cy)<=tol) lines[lines.length-1].toks.push(tk);
+    else lines.push({cy:tk.cy,toks:[tk]});
+  }
+  return lines.map(ln=>{ const tk=[...ln.toks].sort((a,b)=>a.cx-b.cx); const valid=tk.filter(x=>x.text.length>=2).map(x=>x.conf); return {text:tk.map(x=>x.text).join(' '), conf: valid.length?Math.min(...valid):0.5}; });
+}
+async function ocrPaddle(prep){
+  $('status').textContent='正在下载更强的识别模型（第一次约30MB，要等一会儿，请不要关页面）…';
+  if(!_paddleOcr){
+    const mod=await import('https://cdn.jsdelivr.net/npm/@paddleocr/paddleocr-js@0.4.2/+esm');
+    _paddleOcr=await mod.PaddleOCR.create({lang:'en', ocrVersion:'PP-OCRv5', worker:false, ortOptions:{backend:'wasm'}});
+  }
+  $('status').textContent='正在用更强的识别再认一次，请稍等…';
+  const blob=await new Promise(r=>prep.grayCanvas.toBlob(r,'image/jpeg',0.92));
+  const [result]=await _paddleOcr.predict(blob);
+  const items=(result&&result.items)?result.items:(Array.isArray(result)?result:[]);
+  const lines=paddleItemsToLines(items);
+  const text=lines.map(l=>l.text).join('\n');
+  return {r:parseReceipt(lines), text};
+}
+async function tryPaddleFallback(prep, current, force){
+  const need = force || current.r.count_mismatch || current.r.total===null || current.r.product_count<3 || (current.r.amount_mismatch&&Math.abs(current.r.amount_diff)>1);
+  if(!need) return current;
+  try{
+    const second=await ocrPaddle(prep);
+    if(scoreParsed(second.r)>scoreParsed(current.r)) { second.engine='paddle'; return second; }
+    if(force) $('status').textContent='更强的识别这次没有更好，已保留第一次结果';
+    return current;
+  }catch(e){
+    if(force) $('status').textContent='更强的识别没能启动（网络或手机内存问题），已保留第一次结果';
+    return current;
+  }
+}
+
+let _currentItems=[];
+function numVal(id){ const v=$(id).value.trim(); if(v==='') return null; const n=Number(v.replace(/[^0-9.\-]/g,'')); return isNaN(n)?null:n; }
+function collectReceipt(){
+  const items=[];
+  document.querySelectorAll('#items tr.itemrow').forEach(tr=>{
+    const code=tr.querySelector('.f-code').value.trim();
+    const name=tr.querySelector('.f-name').value.trim();
+    const pv=tr.querySelector('.f-price').value.trim();
+    const dEl=tr.querySelector('.f-discount');
+    const dv=dEl?dEl.value.trim():'';
+    items.push({item_code:code,item_name:name,price:pv===''? '':Number(pv),discount:dv===''? '':Number(dv)});
+  });
+  const cnt=numVal('countInput');
+  return {store_code:$('store').value.trim(),purchase_date:$('date').value.trim(),subtotal:numVal('subtotal'),total:numVal('total'),item_count:cnt!==null?Math.round(cnt):items.length,items:items,saved_at:new Date().toISOString()};
+}
+
+let _amountWarnArmed=false;
+function createItemRow(it){
+  const tb=$('items');
+  const tr=document.createElement('tr'); tr.className='itemrow'+(it.manual?' manualrow':'');
+  tr.innerHTML='<td><input class="field itemfield f-code" inputmode="numeric" type="text" autocomplete="off" aria-label="商品代码"></td><td><input class="field itemfield f-name" type="text" autocomplete="off" aria-label="商品名称"><div class="noteTxt"></div></td><td><input class="field itemfield f-price" inputmode="decimal" type="text" autocomplete="off" aria-label="商品价格" placeholder="没认出来"></td><td style="text-align:center"><button type="button" class="rowdelbtn" aria-label="删除这行" title="删除这行">✕</button></td>';
+  const codeEl=tr.querySelector('.f-code'), nameEl=tr.querySelector('.f-name'), priceEl=tr.querySelector('.f-price');
+  codeEl.value=it.item_code||''; nameEl.value=it.item_name||''; priceEl.value=(it.price===''||it.price===null||it.price===undefined)?'':Number(it.price).toFixed(2);
+  if(it.manual){ tr.dataset.manual='1'; }
+  if(!it.manual && !/^\d{3,}$/.test(String(it.item_code))) codeEl.classList.add('warn');
+  if(!it.manual && it.price==='') priceEl.classList.add('warn');
+  const note=tr.querySelector('.noteTxt');
+  if(it.manual){ note.className='manualtag'; note.textContent='手填（您自己加的）'; }
+  else if(it.name_corrected){ note.className='note'; note.textContent='✓ 已自动纠正名称，请扫一眼'; }
+  else if(it.name_similarity!==undefined&&it.name_similarity<0.6){ note.className='note2'; note.textContent='名称可能有一两个错字'; }
+  tr.querySelector('.rowdelbtn').addEventListener('click',()=>{
+    // 删一件时，它下面的折扣/费用小行一起删（恢复时一起回来）
+    const nodes=[tr]; let nx=tr.nextElementSibling;
+    while(nx && (nx.classList.contains('discrow')||nx.classList.contains('feerow'))){ nodes.push(nx); nx=nx.nextElementSibling; }
+    _lastDeleted={nodes:nodes, after:nx||null};
+    for(const nd of nodes) nd.remove();
+    const ub=$('undoBox'); if(ub) ub.style.display='block';
+    refreshCountAfterRowEdit();
+  });
+  tr.querySelectorAll('input').forEach(el=>el.addEventListener('input',()=>refreshCountAfterRowEdit()));
+  tb.appendChild(tr);
+  if(it.discount!==''&&it.discount!==undefined&&it.discount!==null){
+    const d=document.createElement('tr'); d.className='itemrow-discount discrow';
+    d.innerHTML='<td></td><td class="disc-label">↳ 折扣</td><td><input class="field f-discount" inputmode="decimal" type="text" autocomplete="off" aria-label="折扣金额"></td><td></td>';
+    d.querySelector('.f-discount').value=Number(it.discount).toFixed(2);
+    d.querySelector('.f-discount').addEventListener('input',()=>refreshCountAfterRowEdit());
+    tr.dataset.hasDiscount='1'; tb.appendChild(d);
+  }
+  for(const f of (it.attached_fees||[])) createFeeRow(f);
+  return tr;
+}
+function _groupEnd(tr){
+  let end=tr, nx=tr.nextElementSibling;
+  while(nx && (nx.classList.contains('discrow')||nx.classList.contains('feerow'))){ end=nx; nx=nx.nextElementSibling; }
+  return end;
+}
+function createFeeRow(f,insertAfterNode){
+  const tb=$('items'); if(!tb) return null;
+  const tr=document.createElement('tr'); tr.className='itemrow-fee feerow'+(f.manual?' fee-manual':'');
+  if(f.manual) tr.dataset.manual='1';
+  if(f.orphan_at_part_start || f.position_note) tr.dataset.note='1';
+  tr.innerHTML='<td></td><td><span class="fee-label">↳ 环保费/押金</span> <input class="field f-fee-name" type="text" autocomplete="off" aria-label="费用名称" placeholder="ENVIRO FEE / DEPOSIT"><div class="noteTxt"></div></td><td><input class="field f-fee-amount" inputmode="decimal" type="text" autocomplete="off" aria-label="费用金额" placeholder="例如 0.07"></td><td style="text-align:center"><button type="button" class="rowdelbtn" aria-label="删除这行费用" title="删除这行">✕</button></td>';
+  tr.querySelector('.f-fee-name').value=f.fee_name||f.item_name||'';
+  const amt=(f.amount===''||f.amount===null||f.amount===undefined)?(f.price===''||f.price===null||f.price===undefined?'':f.price):f.amount;
+  tr.querySelector('.f-fee-amount').value=(amt===''?'':Number(amt).toFixed(2));
+  const n=tr.querySelector('.noteTxt');
+  if(f.manual){ n.className='manualtag'; n.textContent='手填（您自己加的）'; }
+  else if(f.position_note){ n.className='note2 noteTxt'; n.textContent=f.position_note; }
+  tr.querySelector('.rowdelbtn').addEventListener('click',()=>{ tr.remove(); refreshCountAfterRowEdit(); });
+  tr.querySelectorAll('input').forEach(el=>el.addEventListener('input',()=>refreshCountAfterRowEdit()));
+  if(insertAfterNode && insertAfterNode.parentNode===tb) tb.insertBefore(tr,insertAfterNode.nextElementSibling);
+  else tb.appendChild(tr);
+  return tr;
+}
+function sumsFromDOM(){
+  let items=0; document.querySelectorAll('#items tr.itemrow').forEach(tr=>{ const v=tr.querySelector('.f-price').value.trim(); if(v!=='') items+=Number(v)||0; });
+  document.querySelectorAll('#items .f-discount').forEach(el=>{ const v=el.value.trim(); if(v!=='') items+=Number(v)||0; });
+  let fees=0; document.querySelectorAll('#items .f-fee-amount').forEach(el=>{ const v=el.value.trim(); if(v!=='') fees+=Number(v)||0; });
+  items=Math.round(items*100)/100; fees=Math.round(fees*100)/100;
+  return {items,fees,tax:numVal('tax'),subtotal:numVal('subtotal'),total:numVal('total')};
+}
+
+function render(r,raw){
+  $('result').style.display='block';
+  $('saveMsg').style.display='none'; const sb=$('saveBtn'); sb.disabled=false; sb.textContent='确认内容无误，入库';
+  const setNum=(id,v,conf)=>{ const el=$(id); el.value=(v===''||v===null||v===undefined)?'':v; const w=warnCell(el.value,conf); el.classList.toggle('warn',w.bad); el.title=w.bad?'请重点核对':''; };
+  setNum('store',r.store_code,r.store_confidence);
+  setNum('date',r.purchase_date?String(r.purchase_date).replace(/-/g,'/'):'',r.date_confidence);
+  validateDateField(true);
+  setNum('total',r.total!==null?r.total.toFixed(2):'',r.total_confidence);
+  setNum('subtotal',(r.subtotal!==null&&r.subtotal!==undefined)?Number(r.subtotal).toFixed(2):'',0.99);
+  if(r.subtotal===null||r.subtotal===undefined) $('subtotal').classList.add('warn');
+  setNum('countInput',r.product_count, r.count_mismatch?0.3:0.99);
+  _currentItems=r.items||[]; _expectedCount=(r.expected_item_count!==null&&r.expected_item_count!==undefined)?r.expected_item_count:null;
+  const tb=$('items'); tb.innerHTML='';
+  if($('donePanel')) $('donePanel').style.display='none';
+  _amountWarnArmed=false;
+  setNum('tax',(r.tax!==null&&r.tax!==undefined)?Number(r.tax).toFixed(2):'', (r.tax!==null&&r.tax!==undefined)?(r.tax_confidence??0.99):0.3);
+  if(!r.items.length) tb.innerHTML='<tr><td colspan="4" class="warn">一件商品都没认出来 ⚠ 请核对：请拍正、拍清楚再试，或点下面「＋ 加一行商品」手填</td></tr>';
+  for(const it of r.items) createItemRow(it);
+  // 没认出属于哪件的费用不丢：排在最后并注明（正常情况费用都跟在所属商品下面）
+  const _unatt=(r.unattached_fees&&r.unattached_fees.length)?r.unattached_fees:(r.fees||[]).filter(f=>!f.attached);
+  for(const f of _unatt) createFeeRow({...f,position_note:f.position_note||'没认出属于哪件，先放在最后'});
+  if(r.expected_item_count!==null&&r.expected_item_count!==undefined){
+    if(!r.count_mismatch){ $('count').textContent=`件数核对：抓到 ${r.product_count} 件，和小票底部 ${r.expected_item_count} 件对上了 ✓`; $('count').className='big'; }
+    else if(r.product_count<r.expected_item_count){ $('count').textContent=`件数核对：程序抓到 ${r.product_count} 件，小票底部写 ${r.expected_item_count} 件，还差 ${r.expected_item_count-r.product_count} 件，可能是中间有一段没拍到，请补拍中间那段（不用删任何行）`; $('count').className='big warn'; }
+    else { $('count').textContent=`件数核对：程序抓到 ${r.product_count} 件，小票底部写 ${r.expected_item_count} 件，多了 ${r.product_count-r.expected_item_count} 件 ⚠ 可能是认多了或价格行被当成商品，请重点核对`; $('count').className='big warn'; }
+  } else $('count').textContent=`件数核对：抓到 ${r.product_count} 件商品（费用不算件数；小票底部件数没认出来，没法自动核对）`;
+  refreshAmountAfterRowEdit();
+  // 自动去重汇总：只给一句人话 + 折叠详情，不逐行让用户删
+  const db=$('dedupBox');
+  if(db){
+    if(r.auto_removed_count>0){
+      const rows=(r.auto_removed_items||[]).map(it=>esc(it.item_code||'')+' '+esc(it.item_name||'')+' $'+(typeof it.price==='number'?Number(it.price).toFixed(2):'—')).join('<br>');
+      db.innerHTML='<p class="big" style="color:#0a7a42">已自动去掉分张接缝重复的 '+r.auto_removed_count+' 行 ✓ 不用您手工删。</p><details><summary class="small">点开看自动去掉的是哪几行（核对用）</summary><div class="small">'+rows+'</div></details>';
+    } else if((r.parts_count||1)>1){
+      db.innerHTML='<p class="small">多张合并：没有发现接缝重复段，已按原样合并（同一件买两件的不会被自动删）。</p>';
+    } else db.innerHTML='';
+  }
+  const _cb=$('confirmBanner'); if(_cb) _cb.textContent=`共识别到 ${r.product_count ?? (r.items||[]).length} 件，请核对。这是待确认：核对正确后入库（云端总库）。`;
+  $('raw').textContent=raw;
+  $('result').scrollIntoView({behavior:'smooth'});
+}
+let _lastDeleted=null;
+function updateSubtotalBar(sm,ac){
+  const bar=$('subtotalBar'); if(!bar) return;
+  const taxTxt=(sm.tax===null||sm.tax===undefined)?'税还没认出/没填':('税 $'+Number(sm.tax).toFixed(2));
+  const calcTotal=Math.round(((sm.items||0)+(sm.fees||0)+(sm.tax||0))*100)/100;
+  $('sbMain').textContent=`录入：商品小计（已算折扣）$${Number(sm.items).toFixed(2)} ＋ 费用 $${Number(sm.fees).toFixed(2)} ＋ ${taxTxt} ＝ 录入总计 $${calcTotal.toFixed(2)}`;
+  let cmp='', warn=false;
+  if(ac && ac.target!==null && ac.target!==undefined){
+    const subTxt=(sm.subtotal!==null&&sm.subtotal!==undefined)?('小计 $'+Number(sm.subtotal).toFixed(2)+'，'):'';
+    const ok=ac.abs_diff===0, small=ac.abs_diff<=1.00;
+    warn=(ac.level==='warn_large'||ac.level==='mid');
+    const verdict=(ok?'完全对上了 ✓':(small?'差得不多，扫一眼费用/税就行':'差得有点多，请看一下是不是漏了一件或价格改错了'));
+    if(ac.calc_total!==null && ac.calc_total!==undefined) cmp=`小票上：${subTxt}总计 $${Number(ac.target).toFixed(2)} —— 录入总计跟它差 $${Number(ac.abs_diff).toFixed(2)}。`+verdict;
+    else cmp=`小票上：小计 $${Number(ac.target).toFixed(2)}（总计没认出来，先按小计比，还没加税）—— 商品＋费用跟它差 $${Number(ac.abs_diff).toFixed(2)}。`+verdict;
+  } else {
+    cmp='小票上的小计/总计没认出来，没法自动对比；请看上面「总计 $」那一栏跟小票对一下。';
+  }
+  $('sbCompare').textContent=cmp;
+  bar.classList.toggle('sb-warn', !!warn);
+}
+function refreshAmountAfterRowEdit(){
+  const sm=sumsFromDOM();
+  if(typeof fullAmountCheck==='function'){
+    const ac=fullAmountCheck(sm.items, sm.fees, sm.tax, sm.subtotal, sm.total);
+    const fa=$('fullAmount');
+    if(ac.target!==null&&ac.target!==undefined){
+      $('amount').textContent='金额核对：'+ac.formula+'， vs '+(ac.target_label||'小票金额')+' $'+Number(ac.target).toFixed(2)+'，差 $'+Number(ac.abs_diff).toFixed(2)+'。'+ac.message;
+      $('amount').className=(ac.level==='warn_large')?'big warn':'small';
+      if(fa){ if(ac.calc_total!==null){ fa.textContent=`最后核对：商品 $${sm.items.toFixed(2)} ＋ 费用 $${sm.fees.toFixed(2)} ＋ 税 $${(sm.tax||0).toFixed(2)} ＝ $${ac.calc_total.toFixed(2)}，${ac.target_label||'小票金额'} $${Number(ac.target).toFixed(2)}，差 $${Number(ac.abs_diff).toFixed(2)}`; } else { fa.textContent=`最后核对：商品 $${sm.items.toFixed(2)} ＋ 费用 $${sm.fees.toFixed(2)} ＝ $${ac.calc_subtotal.toFixed(2)}（税 $${(sm.tax||0).toFixed(2)} 另计，总计没认出来），${ac.target_label||'小票金额'} $${Number(ac.target).toFixed(2)}，差 $${Number(ac.abs_diff).toFixed(2)}`; } fa.className=(ac.level==='warn_large')?'big warn':'big'; }
+      updateSubtotalBar(sm,ac);
+      return ac;
+    }
+    $('amount').textContent='金额核对：'+ac.formula+'（小票小计/总计没认出来，没法自动核对金额，请核对总计那一栏）。';
+    if(fa){ fa.textContent=`最后核对：商品 $${sm.items.toFixed(2)} ＋ 费用 $${sm.fees.toFixed(2)} ＋ 税 $${(sm.tax||0).toFixed(2)}（小票总计没认出来，没法对差）`; fa.className='big'; }
+    updateSubtotalBar(sm,ac);
+    return ac;
+  }
+  $('amount').textContent='金额核对：商品加总 $'+sm.items.toFixed(2);
+  return null;
+}
+function refreshCountAfterRowEdit(){
+  refreshAmountAfterRowEdit();
+  const n=document.querySelectorAll('#items tr.itemrow').length;
+  const ci=$('countInput'); if(ci) ci.value=n;
+  if(_expectedCount!==null && _expectedCount!==undefined){
+    const mismatch=n!==_expectedCount;
+    $('count').textContent=mismatch?((n<_expectedCount?`件数核对：现在有 ${n} 件，小票底部写 ${_expectedCount} 件，还差 ${_expectedCount-n} 件，可能是中间有一段没拍到，请补拍中间那段`:`件数核对：现在有 ${n} 件，小票底部写 ${_expectedCount} 件，多了 ${n-_expectedCount} 件 ⚠ 请重点核对是不是认多了`)):(`件数核对：现在 ${n} 件，和小票底部 ${_expectedCount} 件对上了 ✓`);
+    $('count').className=mismatch?'big warn':'big';
+  } else {
+    $('count').textContent=`件数核对：现在有 ${n} 件商品（小票底部件数没认出来，没法自动核对）`;
+    $('count').className='big';
+  }
+}
+// Re-wire collect: 按核对页顺序收（商品 -> 它下面的折扣/费用），入库也按这个顺序存
+collectReceipt=function(){
+  const items=[]; const fees=[];
+  let last=null;
+  document.querySelectorAll('#items tr').forEach(tr=>{
+    if(tr.classList.contains('itemrow')){
+      const code=tr.querySelector('.f-code').value.trim();
+      const name=tr.querySelector('.f-name').value.trim();
+      const pv=tr.querySelector('.f-price').value.trim();
+      last={item_code:code,item_name:name,price:pv===''? '':Number(pv),discount:'',attached_fees:[],manual:!!tr.dataset.manual,kind:'item'};
+      items.push(last);
+    } else if(tr.querySelector('.f-discount') && last){
+      const dv=tr.querySelector('.f-discount').value.trim(); last.discount=dv===''? '':Number(dv);
+    } else if(tr.classList.contains('feerow')){
+      const n=tr.querySelector('.f-fee-name'), a=tr.querySelector('.f-fee-amount'); if(!n||!a) return;
+      const av=a.value.trim();
+      const fee={fee_name:n.value.trim(),amount:av===''? '':Number(av),kind:'fee',manual:!!tr.dataset.manual,attached_to:last?last.item_code:'',attached:!!last};
+      fees.push(fee); if(last) last.attached_fees.push({...fee});
+    }
+  });
+  const sm=sumsFromDOM();
+  const cnt=numVal('countInput');
+  return {store_code:$('store').value.trim(),purchase_date:$('date').value.trim(),subtotal:numVal('subtotal'),tax:numVal('tax'),total:numVal('total'),item_count:cnt!==null?Math.round(cnt):items.length,items:items,fees:fees,fees_sum:sm.fees,items_sum:sm.items,saved_at:new Date().toISOString()};
+};
+// --- 已入库 = 云端总库 ---
+function openDB(){ return new Promise((res,rej)=>{ const rq=indexedDB.open('costco-receipts',1); rq.onupgradeneeded=()=>{ const db=rq.result; if(!db.objectStoreNames.contains('receipts')) db.createObjectStore('receipts',{keyPath:'id',autoIncrement:true}); }; rq.onsuccess=()=>res(rq.result); rq.onerror=()=>rej(rq.error); }); }
+const CloudP=import('./firebase-app.js').then(()=>window.Cloud);
+// 已入库 = 云端总库（Firebase）。确认后直接写云端；查询、删除也对云端。
+async function idbAdd(rec){ const C=await CloudP; return C.receiptAdd(rec); }
+async function idbAll(){ const C=await CloudP; return C.receiptsAll(); }
+async function idbDelete(id){ const C=await CloudP; return C.receiptDelete(id); }
+async function idbClear(){ const C=await CloudP; for(const r of await C.receiptsAll()) await C.receiptDelete(r.id); }
+
+async function renderRecords(){
+  const box=$('records'); if(!box) return;
+  try{
+    let all=await idbAll();
+    const _q=($('recordSearch')?$('recordSearch').value.trim().toLowerCase():'');
+    if(_q) all=all.filter(rec=>JSON.stringify(rec).toLowerCase().includes(_q));
+    if(!all.length){ box.innerHTML='<p class="small">云端总库里还没有已入库小票。</p>'; return; }
+    box.innerHTML='';
+    for(const rec of all){
+      const div=document.createElement('div'); div.className='rec';
+      const totalTxt=rec.total!==null&&rec.total!==undefined?('$'+Number(rec.total).toFixed(2)):'—';
+      div.innerHTML=`<div class="big">${esc(rec.purchase_date||'日期没填')} · 门店 ${esc(rec.store_code||'—')} · ${esc(rec.item_count)} 件 · 总计 ${totalTxt}</div><details><summary class="small">展开看商品（${(rec.items||[]).length} 件）</summary><div class="itemsDetail"></div></details><button class="delbtn">删除这一条</button>`;
+      const det=div.querySelector('.itemsDetail');
+      const hasAttached=(rec.items||[]).some(it=>(it.attached_fees||[]).length);
+      const feeHtml=hasAttached?'':(rec.fees||[]).map(f=>`<div class="small">费用 ${esc(f.fee_name)} $${f.amount===''||f.amount===undefined?'—':Number(f.amount).toFixed(2)}${f.manual?'（手填）':''}</div>`).join('');
+      const taxHtml=(rec.tax!==null&&rec.tax!==undefined)?`<div class="small">税 TAX $${Number(rec.tax).toFixed(2)}</div>`:'';
+      det.innerHTML=((rec.items||[]).map(it=>`<div class="small">${esc(it.item_code)} ${esc(it.item_name)} $${it.price===''?'—':Number(it.price).toFixed(2)}${it.manual?'（手填）':''}${it.discount!==''&&it.discount!==undefined&&it.discount!==''?('（折扣 $'+Number(it.discount).toFixed(2)+'）'):''}</div>`+(it.attached_fees||[]).map(f=>`<div class="small" style="color:#3d5a80">↳ 环保费/押金 ${esc(f.fee_name)} $${f.amount===''||f.amount===undefined?'—':Number(f.amount).toFixed(2)}${f.manual?'（手填）':''}</div>`).join('')).join('')||'<div class="small">没有商品</div>')+feeHtml+taxHtml;
+      div.querySelector('.delbtn').addEventListener('click',async()=>{ if(confirm('确定从云端总库删除这一张小票吗？')){ await idbDelete(rec.id); renderRecords(); } });
+      box.appendChild(div);
+    }
+  }catch(e){ box.innerHTML='<p class="small warn">读取云端总库失败：'+esc(e&&e.message?e.message:e)+'</p>'; }
+}
+document.addEventListener('input',e=>{ if(e.target.closest&&e.target.closest('#result')){ _amountWarnArmed=false; const sb=$('saveBtn'); if(sb&&!sb.disabled) sb.textContent='确认内容无误，入库'; if(sb&&sb.disabled){ sb.disabled=false; sb.textContent='确认内容无误，入库'; $('saveMsg').style.display='none'; const dp=$('donePanel'); if(dp) dp.style.display='none'; } if(['subtotal','tax','total'].includes(e.target.id)) refreshAmountAfterRowEdit(); } });
+const _ub=$('undoDel'); if(_ub) _ub.addEventListener('click',()=>{
+  if(!_lastDeleted) return;
+  const tb=$('items'); const ref=(_lastDeleted.after&&_lastDeleted.after.parentNode===tb)?_lastDeleted.after:null;
+  for(const nd of _lastDeleted.nodes){ if(ref) tb.insertBefore(nd,ref); else tb.appendChild(nd); }
+  _lastDeleted=null; const ub=$('undoBox'); if(ub) ub.style.display='none';
+  refreshCountAfterRowEdit();
+});
+$('addItemBtn').addEventListener('click',()=>{ const tr=createItemRow({item_code:'',item_name:'',price:'',discount:'',manual:true}); refreshCountAfterRowEdit(); const c=tr&&tr.querySelector('.f-code'); if(c) c.focus(); });
+$('addFeeBtn').addEventListener('click',()=>{ const rows=[...document.querySelectorAll('#items tr.itemrow')]; const lastItem=rows[rows.length-1]; const anchor=lastItem?_groupEnd(lastItem):null; const tr=createFeeRow({fee_name:'',amount:'',manual:true},anchor); refreshCountAfterRowEdit(); const c=tr&&tr.querySelector('.f-fee-name'); if(c) c.focus(); });
+function resetToHome(){
+  for(const e of selectedFiles){ try{URL.revokeObjectURL(e.url);}catch(_){} } selectedFiles=[];
+  if(_pendingCapture){ try{URL.revokeObjectURL(_pendingCapture.url);}catch(_){} _pendingCapture=null; }
+  _lastPrep=null; _lastBest=null; _lastPreps=[]; _lastParts=[]; _lastRawParts=[]; _expectedCount=null; _lastDeleted=null; _currentItems=[]; _amountWarnArmed=false;
+  $('photoConfirm').style.display='none'; $('askMore').style.display='none'; $('donePanel').style.display='none'; const _mc=$('manualCard'); if(_mc) _mc.style.display='none'; const _rc=$('recordsCard'); if(_rc) _rc.style.display='none';
+  $('result').style.display='none'; $('items').innerHTML='';
+  const _sm=$('sbMain'); if(_sm) _sm.textContent='录入总计：还没算出来'; const _sc=$('sbCompare'); if(_sc) _sc.textContent='跟小票上的金额对比会显示在这里。'; const _bar=$('subtotalBar'); if(_bar) _bar.classList.remove('sb-warn');
+  for(const id of ['store','date','subtotal','tax','total','countInput']){ const el=$(id); if(el){ el.value=''; el.classList.remove('warn'); } }
+  $('raw').textContent=''; $('count').textContent=''; $('amount').textContent=''; const fa=$('fullAmount'); if(fa) fa.textContent='';
+  $('bar').style.width='0%'; $('status').textContent='还没有选照片：请先点「📷 拍照」或「🖼 从相册选」';
+  const sb=$('saveBtn'); sb.disabled=false; sb.textContent='确认内容无误，入库'; $('saveMsg').style.display='none';
+  renderThumbs(); renderRecords(); if(new URLSearchParams(location.search).get('view')==='receipts'){showReceiptView();}else{showHomeView();} updateHomeStats(); window.scrollTo({top:0,behavior:'smooth'});
+}
+$('backHome').addEventListener('click',resetToHome);
+// --- 与待购同一套节奏：手工下一层 -> 待确认核对 -> 入库；查询是下一层 ---
+function addManualRow(code='',name='',price=''){ const d=document.createElement('div'); d.className='rec mrow';
+  d.innerHTML='<button type="button" class="rowdelbtn" style="float:right" aria-label="删除这行">✕</button><label class="flabel">代码</label><input class="field m-code" inputmode="numeric"><label class="flabel">名称</label><input class="field m-name"><label class="flabel">价格</label><input class="field m-price" inputmode="decimal">';
+  d.querySelector('.m-code').value=code; d.querySelector('.m-name').value=name; d.querySelector('.m-price').value=price;
+  d.querySelector('.rowdelbtn').addEventListener('click',()=>d.remove()); $('mItems').appendChild(d); }
+const _gm=$('goManualReceipt'); if(_gm) _gm.addEventListener('click',()=>{ $('manualCard').style.display='block'; $('recordsCard').style.display='none'; if(!$('mItems').children.length) addManualRow(); $('manualCard').scrollIntoView({behavior:'smooth'}); });
+const _ma=$('mAddItem'); if(_ma) _ma.addEventListener('click',()=>addManualRow());
+const _mb=$('mBack'); if(_mb) _mb.addEventListener('click',()=>{ $('manualCard').style.display='none'; window.scrollTo({top:0,behavior:'smooth'}); });
+const _md=$('mDate'); if(_md) _md.addEventListener('input',()=>{ _md.value=formatDateDigits(_md.value); });
+const _mg=$('mGoConfirm'); if(_mg) _mg.addEventListener('click',()=>{
+  const items=[...document.querySelectorAll('#mItems .mrow')].map(d=>({item_code:d.querySelector('.m-code').value.trim(),item_name:d.querySelector('.m-name').value.trim(),price:d.querySelector('.m-price').value.trim()===''? '':Number(d.querySelector('.m-price').value),discount:'',attached_fees:[]})).filter(it=>it.item_code||it.item_name);
+  const r={store_code:$('mStore').value.trim(),purchase_date:$('mDate').value.trim(),subtotal:numVal('mSubtotal'),tax:numVal('mTax'),total:numVal('mTotal'),items:items,product_count:items.length,expected_item_count:null,count_mismatch:false,items_sum:items.reduce((a,it)=>a+(Number(it.price)||0),0),fees:[],unattached_fees:[],auto_removed_count:0,parts_count:1};
+  $('manualCard').style.display='none'; render(r,'手工录入，请核对后再点确认内容无误，入库。');
+});
+function showRecords(){ $('recordsCard').style.display='block'; renderRecords(); $('recordsCard').scrollIntoView({behavior:'smooth'}); }
+const _gq=$('goReceiptRecords'); if(_gq) _gq.addEventListener('click',showRecords);
+const _dq=$('doneQuery'); if(_dq) _dq.addEventListener('click',showRecords);
+const _rs=$('recordSearch'); if(_rs) _rs.addEventListener('input',renderRecords);
+$('restartBtn').addEventListener('click',()=>{
+  if(_ocrRunning) return;
+  const ok=confirm('这次识别不要了，重新再来？\n\n会清掉这次的照片和核对内容（已经改过的也会清掉），回到最开始重新拍。\n已入库的小票不会动。');
+  if(!ok) return; // 误点/取消：什么都不清，改过的数据还在
+  resetToHome();
+});
+$('saveBtn').addEventListener('click',async()=>{
+  const rec=collectReceipt();
+  if(!rec.items.length){ $('saveMsg').style.display='block'; $('saveMsg').textContent='一件商品都没有，先识别一张小票再入库。'; return; }
+  // 金额对不上：先提醒差多少，不硬卡死；用户再点一次确认仍可入库
+  const sm=sumsFromDOM();
+  if(typeof fullAmountCheck==='function' && sm.total!==null){
+    const ac=fullAmountCheck(sm.items, sm.fees, sm.tax, sm.subtotal, sm.total);
+    if(ac && ac.abs_diff>1.00 && !_amountWarnArmed){
+      _amountWarnArmed=true;
+      $('saveMsg').style.display='block';
+      $('saveMsg').textContent=`金额对不上：${ac.formula}，和票面总计差 $${Number(ac.abs_diff).toFixed(2)}。请先核对；如果您确认没问题，再点一次「确认仍要入库」就会存。`;
+      const sb=$('saveBtn'); sb.textContent='确认仍要入库（金额差 $'+Number(ac.abs_diff).toFixed(2)+'）';
+      $('saveMsg').scrollIntoView({behavior:'smooth',block:'center'}); return;
+    }
+  }
+  // 防重（云端）：发票号相同，或门店+日期+总计+件数和已入库一样时，先提醒，不静默重复存
+  try{
+    const existing=await idbAll();
+    const dup=existing.find(x=>(rec.invoice_no&&x.invoice_no&&String(x.invoice_no)===String(rec.invoice_no))||String(x.store_code||'')===String(rec.store_code||'') && String(x.purchase_date||'')===String(rec.purchase_date||'') && rec.total!==null && x.total!==null && Math.abs(Number(x.total)-Number(rec.total))<0.005 && Number(x.item_count||0)===Number(rec.item_count||0));
+    if(dup && !confirm('这张小票可能已经入库过了（'+(rec.purchase_date||'日期没填')+' · 门店 '+(rec.store_code||'—')+' · 总计 $'+Number(rec.total).toFixed(2)+'）。\n\n如果确实是同一张，请点「取消」不要重复入库；如果确实是两张一样的，请点「确定」照样入库。')){ $('saveMsg').style.display='block'; $('saveMsg').textContent='已取消：没有重复入库。'; return; }
+  }catch(e){ $('saveMsg').style.display='block'; $('saveMsg').textContent='连不上云端总库，没有入库：'+(e&&e.message?e.message:e); return; }
+  try{
+    await idbAdd(rec);
+    const cnt=rec.item_count;
+    const msg=`已入库（云端总库）✓ 共${cnt}件，总计 $${rec.total!==null?Number(rec.total).toFixed(2):'—'}`;
+    $('saveMsg').style.display='block'; $('saveMsg').textContent=msg;
+    const sb=$('saveBtn'); sb.disabled=true; sb.textContent='已入库（云端总库）✓';
+    const dp=$('donePanel'); if(dp){ $('doneText').textContent=msg+' —— 这张办完了'; dp.style.display='block'; }
+    await renderRecords(); updateHomeStats();
+    if(dp) dp.scrollIntoView({behavior:'smooth',block:'center'});
+  }catch(e){ $('saveMsg').style.display='block'; $('saveMsg').textContent='入库失败（没进云端总库）：'+(e&&e.message?e.message:e); }
+});
+$('refreshRecords').addEventListener('click',renderRecords);
+$('clearRecords').addEventListener('click',async()=>{ if(confirm('确定要清空云端总库里您账号下的全部小票吗？清了就找不回来。')){ await idbClear(); renderRecords(); } });
+renderRecords();
+
+function showHomeView(){ const h=$('homeView'),r=$('receiptView'); if(h)h.style.display='block'; if(r)r.style.display='none'; }
+function showReceiptView(){ const h=$('homeView'),r=$('receiptView'); if(h)h.style.display='none'; if(r)r.style.display='block'; window.scrollTo({top:0,behavior:'smooth'}); }
+async function countIDB(dbName,storeName){ try{ if(indexedDB.databases){ const ds=await indexedDB.databases(); if(!ds.some(d=>d.name===dbName)) return 0; } const db=await new Promise((res,rej)=>{ const rq=indexedDB.open(dbName,1); rq.onsuccess=()=>res(rq.result); rq.onerror=()=>rej(rq.error); }); if(!db.objectStoreNames.contains(storeName)){ db.close(); return 0; } const n=await new Promise((res,rej)=>{ const rq=db.transaction(storeName,'readonly').objectStore(storeName).count(); rq.onsuccess=()=>res(rq.result||0); rq.onerror=()=>rej(rq.error); }); db.close(); return n; }catch(e){ return 0; } }
+async function updateHomeStats(){ const el=$('homeStats'); if(!el) return; try{ const C=await CloudP; const a=(await C.receiptsAll()).length, b=(await C.wishAll()).length; el.textContent=`云端已入库：小票 ${a} 张 · 待购 ${b} 件`; }catch(e){ el.textContent='云端总库暂时连不上'; } }
+const _grh=$('goReceiptsHome'); if(_grh) _grh.addEventListener('click',showReceiptView);
+const _gwh=$('goWishlistHome'); if(_gwh) _gwh.addEventListener('click',()=>{ location.href='./wishlist.html'; });
+const _gah=$('goAlertsHome'); if(_gah) _gah.addEventListener('click',()=>{ $('adminPanel').style.display='none'; $('alertsPanel').style.display='block'; $('alertsPanel').scrollIntoView({behavior:'smooth',block:'center'}); });
+const _gad=$('goAdminHome'); if(_gad) _gad.addEventListener('click',()=>{ $('alertsPanel').style.display='none'; $('adminPanel').style.display='block'; $('adminPanel').scrollIntoView({behavior:'smooth',block:'center'}); });
+document.querySelectorAll('.panelBackHome').forEach(b=>b.addEventListener('click',()=>{ $('alertsPanel').style.display='none'; $('adminPanel').style.display='none'; window.scrollTo({top:0,behavior:'smooth'}); }));
+function goTotalHome(){resetToHome(); location.href='./home.html';}
+const _tbh=$('topBackHome'); if(_tbh) _tbh.addEventListener('click',goTotalHome);
+const _bh=$('backHome'); if(_bh){_bh.removeEventListener('click',resetToHome); _bh.addEventListener('click',goTotalHome);}
+if(new URLSearchParams(location.search).get('view')==='receipts'){showReceiptView();}
+updateHomeStats();
+
+const _rb=$('retryPaddle');
+if(_rb) _rb.addEventListener('click',async()=>{
+  if(!_lastPreps||!_lastPreps.length||!_lastParts||!_lastParts.length) return;
+  _rb.disabled=true;
+  try{
+    const parts=[], rawParts=[];
+    for(let i=0;i<_lastPreps.length;i++){
+      $('status').textContent=`正在用更强的识别重新识别第 ${i+1}/${_lastPreps.length} 张…`;
+      const cur={r:_lastParts[i],text:_lastRawParts[i]||''};
+      const better=await tryPaddleFallback(_lastPreps[i],cur,true);
+      parts.push(better.r); rawParts.push(`【第 ${i+1} 张照片】\n`+(better.text||''));
+    }
+    _lastParts=parts; _lastRawParts=rawParts;
+    const merged=mergeParsedReceipts(parts);
+    const raw=rawParts.join('\n\n');
+    _lastBest={r:merged,text:raw};
+    render(merged,raw);
+    $('status').textContent='已重新识别并合并，请往下核对结果';
+  }finally{ _rb.disabled=false; }
+});
+</script>
+</body>
+</html>
