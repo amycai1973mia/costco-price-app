@@ -1,7 +1,2 @@
-__pycache__/
-*.pyc
-.venv/
-data/
-uploads/
+node_modules/
 .DS_Store
-uploads_main/

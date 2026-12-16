@@ -1,0 +1,56 @@
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC","Microsoft YaHei",sans-serif;background:#f3f5f8;color:#1b1f24;font-size:18px;line-height:1.45}
+.top{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:10px;background:#005daa;color:#fff;padding:12px 14px;padding-top:max(12px,env(safe-area-inset-top))}
+.top h1{margin:0;font-size:22px;font-weight:700;flex:1}
+.top a.back{color:#fff;text-decoration:none;font-size:18px;padding:6px 10px;border:1px solid rgba(255,255,255,.6);border-radius:10px;white-space:nowrap}
+main{max-width:640px;margin:0 auto;padding:16px 14px 60px}
+.big{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;min-height:72px;margin:0 0 14px;padding:14px;border-radius:16px;font-size:22px;font-weight:700;border:0;cursor:pointer;text-decoration:none;text-align:center;position:relative;font-family:inherit}
+.big small{font-size:14px;font-weight:400;opacity:.85}
+.btn-blue{background:#005daa;color:#fff}
+.btn-red{background:#e31837;color:#fff}
+.btn-white{background:#fff;color:#005daa;border:2px solid #005daa}
+.btn-green{background:#1f8a4c;color:#fff}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.row2 .big{margin-bottom:14px}
+.hero{min-height:130px;font-size:28px}
+.vh{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;left:0;top:0}
+.card{background:#fff;border-radius:14px;padding:14px;margin:0 0 14px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.card h3{margin:0 0 8px;font-size:18px}
+label.f{display:block;font-size:15px;color:#555;margin:8px 0 2px}
+input.t,select.t{width:100%;font-size:19px;padding:10px 12px;border:1px solid #aab3bd;border-radius:10px;background:#fff;font-family:inherit}
+.grid3{display:grid;grid-template-columns:1fr 2fr 1fr;gap:8px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.status{font-size:17px;color:#005daa;min-height:1.2em;white-space:pre-line}
+.err{color:#b00020}
+.muted{color:#667;font-size:15px}
+.itemhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;font-weight:700}
+.x{background:#fff;border:1px solid #c33;color:#c33;border-radius:10px;font-size:16px;padding:6px 10px;cursor:pointer}
+.small-btn{background:#fff;border:1px solid #005daa;color:#005daa;border-radius:10px;font-size:15px;padding:8px 10px;margin:6px 6px 0 0;cursor:pointer}
+.disc{background:#ffe3ec;border-left:5px solid #e0457b;border-radius:10px;padding:8px;margin-top:8px;display:flex;gap:8px;align-items:center}
+.disc span{color:#c2185b;font-weight:700;white-space:nowrap}
+.fee{background:#e3ecf5;border-left:5px solid #5b7a99;border-radius:10px;padding:8px;margin-top:8px;display:flex;gap:8px;align-items:center}
+.fee span{color:#3d5875;font-weight:700;white-space:nowrap}
+.disc input.t,.fee input.t{font-size:17px;padding:7px 9px}
+.fee select.t{width:auto;font-size:16px;padding:7px}
+.totals{border:2px solid #333}
+.check{margin-top:10px;font-size:16px;padding:8px;border-radius:10px;background:#f5f5f5}
+.check.ok{background:#e6f5ec;color:#1f6b3d}
+.check.bad{background:#fff4d6;color:#7a5600}
+.tablewrap{overflow-x:auto;background:#fff;border-radius:12px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+table.xl{border-collapse:collapse;width:100%;font-size:15px}
+table.xl th,table.xl td{border:1px solid #cfd6dd;padding:7px 6px;text-align:left;white-space:nowrap}
+table.xl th{background:#e8eef5;position:sticky;top:0}
+table.xl th.sortable{cursor:pointer;color:#005daa;text-decoration:underline}
+table.xl td.num{text-align:right}
+table.xl td.nm{white-space:normal;min-width:140px}
+.minus{width:34px;height:34px;border-radius:50%;border:0;background:#e31837;color:#fff;font-size:22px;line-height:1;cursor:pointer}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:16px;z-index:50}
+.modal .box{background:#fff;border-radius:16px;padding:20px;max-width:420px;width:100%}
+.modal .box p{font-size:19px;margin:0 0 16px}
+.modal .row2 .big{min-height:56px;font-size:19px;margin:0}
+.done{text-align:center;font-size:22px;padding:24px 10px}
+.foot{font-size:14px;color:#667;text-align:center;margin-top:20px}
+.status:empty{display:none}
+.grid2>div,.grid3>div{min-width:0}
+input.t[type=date]{min-width:0;max-width:100%;-webkit-appearance:none;appearance:none;min-height:46px}

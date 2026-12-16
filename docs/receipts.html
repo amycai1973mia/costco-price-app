@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex"><meta name="theme-color" content="#005daa">
+<title>已买小票 · Costco 价格调整</title><link rel="stylesheet" href="style.css?v=2"></head>
+<body>
+<header class="top"><a class="back" href="index.html" data-testid="nav-home">‹ 主菜单</a><h1>已买小票</h1></header>
+<main>
+<section id="v-main" class="view">
+  <div class="row2">
+    <label class="big btn-blue" data-testid="btn-camera">📷 拍照识别<small>拍小票</small><input id="inCamera" class="vh" type="file" accept="image/*" capture="environment" data-testid="in-camera"></label>
+    <label class="big btn-blue" data-testid="btn-album">🖼️ 从相册选照片<small>长小票可选多张</small><input id="inAlbum" class="vh" type="file" accept="image/*" multiple data-testid="in-album"></label>
+  </div>
+  <p id="ocrStatus" class="status" data-testid="ocr-status"></p>
+  <button class="big btn-white" id="btnManual" data-testid="btn-manual">✍️ 手工录入</button>
+  <form id="manualForm" class="card" hidden data-testid="manual-form">
+    <div class="grid2"><div><label class="f">门店</label><input class="t" id="mStore" data-testid="m-store" placeholder="例如 BURNABY #54"></div><div><label class="f">购买日期</label><input class="t" type="date" id="mDate" data-testid="m-date"></div></div>
+    <label class="f">商品代码（Item #）</label><input class="t" id="mCode" inputmode="numeric" data-testid="m-code">
+    <label class="f">商品名称</label><input class="t" id="mName" data-testid="m-name">
+    <label class="f">价格（$）</label><input class="t" id="mPrice" inputmode="decimal" data-testid="m-price">
+    <p class="muted">折扣、环保费/押金、更多商品、小计/税/总计，下一步核对页里都能加。</p>
+    <p id="mErr" class="err"></p>
+    <button class="big btn-blue" type="submit" data-testid="m-next">下一步：核对</button>
+  </form>
+  <button class="big btn-white" id="btnQuery" data-testid="btn-query">🔍 查询已入库的小票</button>
+</section>
+
+<section id="v-confirm" class="view" hidden>
+  <h2>请核对小票（还没入库）</h2>
+  <div class="card" data-testid="c-header">
+    <div class="grid2"><div><label class="f">门店</label><input class="t" id="cStore" data-testid="c-store"></div><div><label class="f">购买日期</label><input class="t" type="date" id="cDate" data-testid="c-date"></div></div>
+  </div>
+  <div id="confirmList"></div>
+  <button class="small-btn" id="addItem" data-testid="c-add">＋ 再加一件商品</button>
+  <div class="card totals" data-testid="c-totals" style="margin-top:14px">
+    <h3>件数 · 小计 · 税 · 总计</h3>
+    <div class="grid2">
+      <div><label class="f">件数</label><input class="t" id="cCount" inputmode="numeric" data-testid="c-count"></div>
+      <div><label class="f">小计 SUBTOTAL</label><input class="t" id="cSub" inputmode="decimal" data-testid="c-sub"></div>
+      <div><label class="f">税 TAX</label><input class="t" id="cTax" inputmode="decimal" data-testid="c-tax"></div>
+      <div><label class="f">总计 TOTAL</label><input class="t" id="cTotal" inputmode="decimal" data-testid="c-total"></div>
+    </div>
+    <div id="cCheck" class="check" data-testid="c-check"></div>
+  </div>
+  <p id="cErr" class="err"></p>
+  <button class="big btn-green" id="btnSave" data-testid="c-save">✅ 加入 / 确认录入</button>
+  <button class="big btn-white" id="btnCancel" data-testid="c-cancel">取消，不入库</button>
+</section>
+
+<section id="v-done" class="view" hidden>
+  <div class="card done" data-testid="done-msg"></div>
+  <a class="big btn-blue" href="index.html" data-testid="done-home">返回主菜单</a>
+  <button class="big btn-white" id="doneMore" data-testid="done-more">继续录入小票</button>
+  <button class="big btn-white" id="doneQuery" data-testid="done-query">查询已入库的小票</button>
+</section>
+
+<section id="v-query" class="view" hidden>
+  <div class="card">
+    <h3>查询已入库的小票商品</h3>
+    <label class="f">名称、代码或门店</label><input class="t" id="qKw" data-testid="q-kw">
+    <div class="grid2"><div><label class="f">价格从</label><input class="t" id="qPmin" inputmode="decimal" data-testid="q-pmin"></div><div><label class="f">价格到</label><input class="t" id="qPmax" inputmode="decimal" data-testid="q-pmax"></div></div>
+    <div class="grid2"><div><label class="f">购买日期从</label><input class="t" type="date" id="qDfrom" data-testid="q-dfrom"></div><div><label class="f">购买日期到</label><input class="t" type="date" id="qDto" data-testid="q-dto"></div></div>
+    <div class="grid2"><div><label class="f">录入日期从</label><input class="t" type="date" id="qCfrom" data-testid="q-cfrom"></div><div><label class="f">录入日期到</label><input class="t" type="date" id="qCto" data-testid="q-cto"></div></div>
+    <button class="small-btn" id="qClear" data-testid="q-clear">清空条件</button>
+  </div>
+  <p class="muted" id="qCount" data-testid="q-count"></p>
+  <div class="tablewrap"><table class="xl" data-testid="q-table"><thead><tr>
+    <th>删</th><th class="sortable" data-sort="date" data-testid="th-date">购买日期</th><th>门店</th><th>代码</th><th>名称</th><th class="sortable" data-sort="price" data-testid="th-price">价格</th><th>折扣</th><th>环保费/押金</th><th class="sortable" data-sort="created_at" data-testid="th-created">录入日期</th>
+  </tr></thead><tbody id="qBody"></tbody></table></div>
+  <button class="big btn-white" id="qBack" style="margin-top:14px" data-testid="q-back">返回已买小票</button>
+</section>
+</main>
+<script src="app.js?v=2"></script>
+<script src="receipts.js?v=2"></script>
+</body></html>

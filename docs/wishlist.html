@@ -1,307 +1,60 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>待购清单 — Costco 助手（手机试用版，未连总库）</title>
-<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-<script src="parser.js"></script>
-<script src="preprocess.js"></script>
-<style>
-body{font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;margin:0;background:#f6f6f6;color:#111;font-size:20px;line-height:1.5}
-main{max-width:820px;margin:0 auto;padding:18px} h1{font-size:30px} h2{font-size:24px}
-.card{background:#fff;border-radius:16px;padding:18px;margin:14px 0;box-shadow:0 1px 6px #0002}
-button,.filebtn{display:block;width:100%;box-sizing:border-box;font-size:24px;padding:18px;border:0;border-radius:14px;background:#005daa;color:#fff;text-align:center;margin:12px 0;cursor:pointer;text-decoration:none}
-.cambtn{background:#0a7a42!important}.savebtn{background:#c00!important;font-size:26px!important}
-.second{background:#fff!important;color:#111!important;border:2px solid #333!important}
-.small{font-size:17px;color:#444}.big{font-size:22px;font-weight:700}
-input.field,select.field{width:100%;box-sizing:border-box;font-size:22px;padding:14px 12px;border:2px solid #888;border-radius:10px;background:#fff;min-height:56px;margin:6px 0 14px}
-label.flabel{font-size:17px;font-weight:700;display:block}
-input[type=file]{display:none}.notice{background:#fff8db;border:2px solid #e67700;border-radius:12px;padding:12px}
-.rec{border:1px solid #ddd;border-radius:12px;padding:12px;margin:10px 0;background:#fff}
-.delbtn{background:#fff;color:#b00020;border:2px solid #b00020;font-size:18px;padding:10px}
-.rowdel{float:right;background:#fff;color:#b00020;border:2px solid #b00020;border-radius:8px;font-size:20px;width:44px;height:44px;padding:0}
-.okmsg{font-size:22px;font-weight:700;color:#0a7a00;background:#e6f4ea;border-radius:12px;padding:14px;display:none}
-.qwrap{overflow-x:auto;-webkit-overflow-scrolling:touch;background:#fff;border:1px solid #bbb;border-radius:10px}
-table.qtable{border-collapse:collapse;min-width:640px;width:100%}
-table.qtable th,table.qtable td{border:1px solid #bbb;padding:9px 8px;font-size:17px;text-align:left;vertical-align:top;white-space:nowrap}
-table.qtable th{background:#005daa;color:#fff} table.qtable td.name{white-space:normal;min-width:150px}
-.qdel{background:#fff;color:#b00020;border:2px solid #b00020;border-radius:8px;font-size:20px;width:40px;height:40px;padding:0;margin:0}
-.qstatus{background:#eef4fb;border:2px solid #005daa;border-radius:10px;padding:12px;font-size:19px}
-</style></head>
-<body><main>
-<p><a href="./home.html">🏠 返回主菜单</a></p>
-
-<section id="view-home">
-<h1>🛒 待购清单</h1>
-<p class="big">未来想买、等打折再买的东西放这里。出现打折就提醒，不设价格门槛。</p>
-<div class="notice">☁️ 已连上云端总库。核对后点确认，就<b>已入库</b>（存进云端总库），换手机登录同一账号也能查到。<span id="whoami"></span></div>
-
-<h2>第一行：拍照或从相册选照片识别</h2>
-<p class="small">拍的是 Costco 商品牌（价格牌），待购只认三样：<b>商品代码、商品名称、目前的价格</b>，没有别的栏目。</p>
-<label class="filebtn cambtn">📷 拍照（打开相机，拍商品牌）<input id="fileCamera" type="file" accept="image/*" capture="environment"></label>
-<label class="filebtn">🖼 从相册选照片（可以一次选多张）<input id="fileAlbum" type="file" accept="image/*" multiple></label>
-<p class="small" id="ocrStatus">可以一次选多张，全部识别完会先到下一个页面让你核对（待确认），确认后才入库（云端总库），不点不存。</p>
-
-<h2>第二行：手工录入</h2>
-<button type="button" class="second" id="goManual">✍️ 手工录入（点进去再填商品代码、名称、目前价格）</button>
-
-<h2>下面：查已经存好的</h2>
-<button type="button" class="second" id="goQuery">🔍 查询已入库待购（云端总库，不要的可以删除）</button>
-<button type="button" class="second" id="goHistory">🧾 从以前买过的记录加入待购</button>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex"><meta name="theme-color" content="#005daa">
+<title>待购清单 · Costco 价格调整</title><link rel="stylesheet" href="style.css?v=2"></head>
+<body>
+<header class="top"><a class="back" href="index.html" data-testid="nav-home">‹ 主菜单</a><h1>待购清单</h1></header>
+<main>
+<section id="v-main" class="view">
+  <div class="row2">
+    <label class="big btn-blue" data-testid="btn-camera">📷 拍照识别<small>拍价签</small><input id="inCamera" class="vh" type="file" accept="image/*" capture="environment" data-testid="in-camera"></label>
+    <label class="big btn-blue" data-testid="btn-album">🖼️ 从相册选照片<small>可一次选多张</small><input id="inAlbum" class="vh" type="file" accept="image/*" multiple data-testid="in-album"></label>
+  </div>
+  <p id="ocrStatus" class="status" data-testid="ocr-status"></p>
+  <button class="big btn-white" id="btnManual" data-testid="btn-manual">✍️ 手工录入</button>
+  <form id="manualForm" class="card" hidden data-testid="manual-form">
+    <label class="f">商品代码（Item #）</label><input class="t" id="mCode" inputmode="numeric" autocomplete="off" data-testid="m-code">
+    <label class="f">商品名称</label><input class="t" id="mName" autocomplete="off" data-testid="m-name">
+    <label class="f">当前价格（$）</label><input class="t" id="mPrice" inputmode="decimal" autocomplete="off" data-testid="m-price">
+    <p id="mErr" class="err"></p>
+    <button class="big btn-blue" type="submit" data-testid="m-next">下一步：核对</button>
+  </form>
+  <button class="big btn-white" id="btnQuery" data-testid="btn-query">🔍 查询已入库的待购</button>
 </section>
 
-<section id="view-manual" style="display:none">
-<h1>✍️ 手工录入待购商品</h1>
-<div class="card">
-<label class="flabel">商品代码</label><input class="field" id="mCode" inputmode="numeric" placeholder="例如 1412124">
-<label class="flabel">商品名称</label><input class="field" id="mName" placeholder="例如 QUICK OATS">
-<label class="flabel">目前价格 / 参考价格 $（商品牌上现在的价格，可不填；不是期望价格，不设门槛）</label><input class="field" id="mPrice" inputmode="decimal" placeholder="例如 11.99">
-<button type="button" class="savebtn" id="manualSave">确认内容无误，入库（存进云端总库）</button>
-</div>
-<button type="button" class="second" data-go="home">← 返回待购主菜单</button>
+<section id="v-confirm" class="view" hidden>
+  <h2>请核对（还没入库）</h2>
+  <p class="muted">每条都能改。不要的点「删掉这条」。</p>
+  <div id="confirmList"></div>
+  <button class="small-btn" id="addRow" data-testid="c-add">＋ 再加一条</button>
+  <p id="cErr" class="err"></p>
+  <button class="big btn-green" id="btnSave" data-testid="c-save">✅ 加入 / 确认录入</button>
+  <button class="big btn-white" id="btnCancel" data-testid="c-cancel">取消，不入库</button>
 </section>
 
-<section id="view-confirm" style="display:none">
-<h1>核对识别到的商品</h1>
-<p class="big" id="confirmCount"></p>
-<p class="small">只核对三样：商品代码、商品名称、目前的价格。可以改；不要的点小 ✕。没点「确认内容无误，入库（存进云端总库）」之前，不会保存。</p>
-<div id="confirmRows"></div>
-<button type="button" class="second" id="addRowBtn">＋ 手工加一行</button>
-<button type="button" class="savebtn" id="confirmSave">确认内容无误，入库（存进云端总库）</button>
-<button type="button" class="second" id="confirmBack">← 返回待购主菜单（不加入）</button>
+<section id="v-done" class="view" hidden>
+  <div class="card done" data-testid="done-msg"></div>
+  <a class="big btn-blue" href="index.html" data-testid="done-home">返回主菜单</a>
+  <button class="big btn-white" id="doneMore" data-testid="done-more">继续录入待购</button>
+  <button class="big btn-white" id="doneQuery" data-testid="done-query">查询已入库的待购</button>
 </section>
 
-<section id="view-done" style="display:none">
-<h1>✅ 已完成</h1>
-<p class="big" id="doneMsg" style="background:#e6f4ea;border-radius:12px;padding:16px"></p>
-<p class="small">这次的照片和识别结果已经清空，不会重复留着。</p>
-<button type="button" class="savebtn" id="doneHome" style="background:#0a7a42!important">🏠 返回主菜单</button>
-<button type="button" class="second" id="doneQuery">🔍 去查询已入库待购</button>
+<section id="v-query" class="view" hidden>
+  <div class="card">
+    <h3>查询已入库的待购</h3>
+    <label class="f">名称或代码</label><input class="t" id="qKw" data-testid="q-kw" placeholder="例如 BOUNTY 或 1717599">
+    <div class="grid2"><div><label class="f">价格从</label><input class="t" id="qPmin" inputmode="decimal" data-testid="q-pmin"></div><div><label class="f">价格到</label><input class="t" id="qPmax" inputmode="decimal" data-testid="q-pmax"></div></div>
+    <div class="grid2"><div><label class="f">录入日期从</label><input class="t" type="date" id="qDfrom" data-testid="q-dfrom"></div><div><label class="f">录入日期到</label><input class="t" type="date" id="qDto" data-testid="q-dto"></div></div>
+    <button class="small-btn" id="qClear" data-testid="q-clear">清空条件</button>
+  </div>
+  <p class="muted" id="qCount" data-testid="q-count"></p>
+  <div class="tablewrap"><table class="xl" data-testid="q-table"><thead><tr>
+    <th>删</th><th class="sortable" data-sort="created_at" data-testid="th-created">录入日期</th><th>代码</th><th>名称</th><th class="sortable" data-sort="price" data-testid="th-price">价格</th>
+  </tr></thead><tbody id="qBody"></tbody></table></div>
+  <button class="big btn-white" id="qBack" style="margin-top:14px" data-testid="q-back">返回待购清单</button>
 </section>
-
-<section id="view-query" style="display:none">
-<h1>🔍 查询已入库待购（云端总库）</h1>
-<div class="qstatus" id="qStatus">查询状态：全部显示</div>
-<div class="card">
-<label class="flabel">商品名称</label><input class="field" id="qName" placeholder="例如 OATS，可不填">
-<label class="flabel">商品代码</label><input class="field" id="qCode" inputmode="numeric" placeholder="例如 1412124，可不填">
-<label class="flabel">录入日期（从）</label><input class="field" id="qDateFrom" type="date">
-<label class="flabel">录入日期（到）</label><input class="field" id="qDateTo" type="date">
-<label class="flabel">价格最低 $</label><input class="field" id="qPriceMin" inputmode="decimal" placeholder="可不填">
-<label class="flabel">价格最高 $</label><input class="field" id="qPriceMax" inputmode="decimal" placeholder="可不填">
-<label class="flabel">排序</label><select class="field" id="qSort"><option value="date_desc">按录入日期从新到旧（默认）</option><option value="price_asc">按价格从低到高</option><option value="price_desc">按价格从高到低</option></select>
-<button type="button" id="qBtn">🔍 查询</button>
-<button type="button" class="second" id="qClear">清除条件，看全部</button>
-</div>
-<div id="queryList"></div>
-<button type="button" class="second" data-go="home">← 返回待购主菜单</button>
-</section>
-
-<section id="view-history" style="display:none">
-<h1>🧾 从以前买过的记录加入</h1>
-<p class="small">这里读的是云端总库里您已入库的小票。每件旁边点「加入待购（入库）」就入库到待购，来源记为“从已购记录”，仍只有代码、名称、价格三样。</p>
-<div id="historyList"></div>
-<button type="button" class="second" data-go="home">← 返回待购主菜单</button>
-</section>
-
-<p class="okmsg" id="okMsg"></p>
 </main>
-<script>
-const $=id=>document.getElementById(id);
-const SRC={manual:'手工',history:'从已购记录',photo:'拍照'};
-function show(view){ ['home','manual','confirm','query','history','done'].forEach(v=>$('view-'+v).style.display=(v===view?'block':'none')); window.scrollTo(0,0); }
-document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>show(b.dataset.go)));
-function msg(t){ const e=$('okMsg'); e.textContent=t; e.style.display='block'; setTimeout(()=>e.style.display='none',4000); }
-const CloudP=import('./firebase-app.js').then(()=>window.Cloud);
-// 已入库 = 云端总库（Firebase）。增、查、删都直接对云端。
-async function wAdd(rec){ const C=await CloudP; return C.wishAdd(rec); }
-async function wAll(){ const C=await CloudP; return (await C.wishAll()).map(normalizeRec); }
-async function wDelete(id){ const C=await CloudP; return C.wishDelete(id); }
-function esc(s){ const d=document.createElement('div'); d.textContent=String(s??''); return d.innerHTML; }
-// 旧记录的价格曾存放在附带文字里，读出为独立 price 字段；新记录直接存 price。旧附带文字不再显示。
-function normalizeRec(r){ const o={...r}; if(o.price===undefined||o.price===null||o.price===''){ const m=String(o.note||'').match(/参考价\s*\$\s*([0-9]+(?:\.[0-9]{1,2})?)/); if(m) o.price=m[1]; }
-  o.note=''; return o; }
-function entryDateOf(r){ if(!r.created_at) return ''; if(/^\d{4}-\d{2}-\d{2}/.test(r.created_at)) return r.created_at.slice(0,10); const d=new Date(r.created_at); if(!isNaN(d)) return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); return String(r.created_at); }
-function localNowISO(){ const d=new Date(); const p=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())+'T'+p(d.getHours())+':'+p(d.getMinutes())+':'+p(d.getSeconds()); }
-function priceNum(r){ const v=parseFloat(r.price); return isNaN(v)?null:v; }
-function clearCurrent(){ confirmItems=[]; $('fileCamera').value=''; $('fileAlbum').value=''; $('ocrStatus').textContent='可以一次选多张，全部识别完会先到下一个页面让你核对（待确认），确认后才入库（云端总库），不点不存。'; $('confirmRows').innerHTML=''; }
-function showDone(text){ $('doneMsg').textContent=text; show('done'); }
-$('doneHome').addEventListener('click',()=>{ clearCurrent(); location.href='./home.html'; });
-$('doneQuery').addEventListener('click',async()=>{ clearCurrent(); await renderQuery(); show('query'); });
-$('confirmBack').addEventListener('click',()=>{ clearCurrent(); show('home'); });
-
-// 手工
-$('goManual').addEventListener('click',()=>show('manual'));
-$('manualSave').addEventListener('click',async()=>{
-  const code=$('mCode').value.trim(), name=$('mName').value.trim();
-  if(!code && !name){ alert('请至少填商品名称或代码。'); return; }
-  const r=await wAdd({item_code:code,item_name:name,price:$('mPrice').value.trim(),source:'manual',created_at:localNowISO()});
-  if(r==='dup'){ msg('这个商品已经在待购清单（云端总库）里了。'); await renderQuery(); show('query'); return; }
-  $('mCode').value=$('mName').value=$('mPrice').value='';
-  clearCurrent(); showDone('已入库（云端总库）✓ 共 1 件。');
-});
-// 查询（Excel 式表格行）
-$('goQuery').addEventListener('click',async()=>{ await renderQuery(); show('query'); });
-$('qBtn').addEventListener('click',renderQuery);
-$('qSort').addEventListener('change',renderQuery);
-$('qClear').addEventListener('click',async()=>{ ['qName','qCode','qDateFrom','qDateTo','qPriceMin','qPriceMax'].forEach(id=>$(id).value=''); $('qSort').value='date_desc'; await renderQuery(); });
-async function renderQuery(){
-  const name=$('qName').value.trim().toLowerCase(), code=$('qCode').value.trim().toLowerCase(), df=$('qDateFrom').value, dt=$('qDateTo').value;
-  const pmin=parseFloat($('qPriceMin').value), pmax=parseFloat($('qPriceMax').value), sort=$('qSort').value;
-  let rows=(await wAll());
-  const filtered=!!(name||code||df||dt||!isNaN(pmin)||!isNaN(pmax));
-  rows=rows.filter(r=>{ const ed=entryDateOf(r), pv=priceNum(r);
-    if(name && !(r.item_name||'').toLowerCase().includes(name)) return false;
-    if(code && !(r.item_code||'').toLowerCase().includes(code)) return false;
-    if(df && ed<df) return false; if(dt && ed>dt) return false;
-    if(!isNaN(pmin)&&(pv===null||pv<pmin)) return false; if(!isNaN(pmax)&&(pv===null||pv>pmax)) return false; return true; });
-  if(sort==='price_asc') rows.sort((a,b)=>{ const x=priceNum(a),y=priceNum(b); return (x===null)-(y===null)||(x||0)-(y||0); });
-  else if(sort==='price_desc') rows.sort((a,b)=>{ const x=priceNum(a),y=priceNum(b); return (x===null)-(y===null)||(y||0)-(x||0); });
-  else rows.sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
-  const sortTxt=sort==='price_asc'?'按价格从低到高':sort==='price_desc'?'按价格从高到低':'默认按录入日期从新到旧';
-  $('qStatus').textContent=`查询状态：${filtered?'按你填的条件查':'全部显示'}，共查到 ${rows.length} 条（${sortTxt}）。点「价格」表头可以按价格排序。表格可以左右滑动看全。`;
-  const box=$('queryList');
-  if(!rows.length){ box.innerHTML='<p class="big">还没有查到待购商品。换个条件试试，或者先去加入一件。</p>'; return; }
-  const wrap=document.createElement('div'); wrap.className='qwrap';
-  const tbl=document.createElement('table'); tbl.className='qtable';
-  tbl.innerHTML=`<thead><tr><th>删除</th><th>商品代码</th><th>商品名称</th><th id="priceHead" style="cursor:pointer">价格 ↕</th><th>录入日期</th><th>来源</th></tr></thead>`;
-  const tb=document.createElement('tbody');
-  rows.forEach(r=>{ const pv=priceNum(r); const tr=document.createElement('tr');
-    tr.innerHTML=`<td><button type="button" class="qdel" title="删除这一条">−</button></td><td>${esc(r.item_code||'无代码')}</td><td class="name">${esc(r.item_name||'（无名称）')}</td><td>${pv===null?'—':'$'+pv.toFixed(2)}</td><td>${esc(entryDateOf(r))}</td><td>${esc(SRC[r.source]||r.source||'')}</td>`;
-    tr.querySelector('.qdel').addEventListener('click',async()=>{ if(confirm('确定从待购清单删除这一条吗？')){ await wDelete(r.id); renderQuery(); } });
-    tb.appendChild(tr); });
-  tbl.appendChild(tb); wrap.appendChild(tbl); box.innerHTML=''; box.appendChild(wrap);
-  const hint=document.createElement('p'); hint.className='small'; hint.textContent='每一行最前面是删除号 −，不要这一条了点它，确认后就删掉。'; box.appendChild(hint);
-  tbl.querySelector('#priceHead').addEventListener('click',()=>{ $('qSort').value=($('qSort').value==='price_asc'?'price_desc':'price_asc'); renderQuery(); });
-}
-// 拍照/相册识别 -> 确认页（不点确认不保存）
-let confirmItems=[];
-function renderConfirm(){
-  $('confirmCount').textContent=`共识别到 ${confirmItems.length} 件，请核对。核对正确后，点下面「确认内容无误，入库（存进云端总库）」，才算完成。`;
-  const box=$('confirmRows'); box.innerHTML='';
-  if(!confirmItems.length) box.innerHTML='<p class="big">没识别出商品，可以点「＋ 手工加一行」，或回去用手工录入。</p>';
-  confirmItems.forEach((it,i)=>{ const d=document.createElement('div'); d.className='rec';
-    d.innerHTML=`<button type="button" class="rowdel" title="删掉这一行">✕</button>
-      <label class="flabel"><input type="checkbox" class="c-check" ${it.checked?'checked':''} style="transform:scale(1.5)"> 要加入</label>
-      <label class="flabel">商品代码</label><input class="field c-code" inputmode="numeric" value="${esc(it.item_code||'')}">
-      <label class="flabel">商品名称</label><input class="field c-name" value="${esc(it.item_name||'')}">
-      <label class="flabel">目前价格 $</label><input class="field c-price" inputmode="decimal" value="${it.price??''}">
-`;
-    d.querySelector('.rowdel').addEventListener('click',()=>{ syncConfirm(); confirmItems.splice(i,1); renderConfirm(); });
-    box.appendChild(d); });
-}
-function syncConfirm(){ document.querySelectorAll('#confirmRows .rec').forEach((d,i)=>{ if(!confirmItems[i])return;
-  confirmItems[i].checked=d.querySelector('.c-check').checked; confirmItems[i].item_code=d.querySelector('.c-code').value.trim();
-  confirmItems[i].item_name=d.querySelector('.c-name').value.trim(); confirmItems[i].price=d.querySelector('.c-price').value.trim(); }); }
-$('addRowBtn').addEventListener('click',()=>{ syncConfirm(); confirmItems.push({item_code:'',item_name:'',price:'',checked:true}); renderConfirm(); });
-$('confirmSave').addEventListener('click',async()=>{ syncConfirm(); let added=0,dup=0;
-  for(const it of confirmItems){ if(!it.checked || (!it.item_code && !it.item_name)) continue;
-    const r=await wAdd({item_code:it.item_code,item_name:it.item_name,price:String(it.price||''),source:'photo',created_at:localNowISO()}); r==='dup'?dup++:added++; }
-  clearCurrent(); showDone(`已入库（云端总库）✓ 共 ${added} 件`+(dup?`，${dup} 件已经在清单里跳过了。`:'')); });
-// 商品牌解析（待购专用）：只抽代码 / 名称 / 项目价格三项，一张牌一件。
-// 价格规则（用户 2026-10-18 拍板）：牌上有打折时只记原始价格，不记折扣金额、也不记折后价。
-// 识别到「负数折扣 + 折后价」结构时，优先取折扣上方印的原价；没印原价时用「折后价 + 折扣金额」算回。
-// 每单位小价（.367 这类小于 1 元）与另收的附加费金额不当作价格；有效期、产地不当作名称主体。
-function signParse(text){
-  const texts=String(text||'').split(/\n/).map(s=>s.trim()).filter(Boolean);
-  if(!texts.length) return [];
-  const norm=s=>s.toUpperCase().replace(/[^A-Z0-9.\-]/g,'');
-  let code='', codeIdx=-1;
-  for(let i=0;i<Math.min(6,texts.length);i++){ if(/^\d{5,7}$/.test(texts[i].trim())){ code=texts[i].trim(); codeIdx=i; break; } }
-  if(!code) for(let i=0;i<Math.min(6,texts.length);i++){ if(/20\d{2}[/\-]/.test(texts[i])) continue; const m=texts[i].match(/\b(\d{5,7})\b/); if(m){ code=m[1]; codeIdx=i; break; } }
-  const cands=[]; let perUnitNext=false;
-  texts.forEach((tx,i)=>{ const n=norm(tx); const isPer=n.includes('PRICEPER'); const isEco=n.includes('ECOFEE')||n.startsWith('+ECO');
-    for(const m of tx.matchAll(/-?\d{1,4}\.\d{2}|-?\.\d{3}\b/g)){ const v=parseFloat(m[0]); if(isNaN(v)) continue;
-      if(isEco) continue; if(v>=0 && v<1) continue; if(/\d+\.\d{2}\s*(kg|lb)/i.test(tx)) continue; if(perUnitNext && !n.includes('SELLPRICE') && v<2) continue;
-      cands.push({i,v,neg:v<0||m[0].startsWith('-'),line:n,savings:false}); }
-    perUnitNext=isPer; });
-  let savings=null, savingsIdx=null, register=null;
-  for(const c of cands){ if(c.line.includes('INSTANTSAVINGS') && !c.neg){ savings=Math.abs(c.v); savingsIdx=c.i; c.savings=true; } else if(c.neg){ savings=Math.abs(c.v); savingsIdx=c.i; c.savings=true; } }
-  for(const c of cands){ if(!c.savings && c.line.includes('PRICEATREGISTER')) register=c.v; }
-  if(register===null && savingsIdx!==null){ const after=cands.filter(c=>!c.savings&&!c.neg&&c.i>savingsIdx); if(cands.some(c=>!c.savings&&c.i<savingsIdx) && after.length) register=after[0].v; }
-  let price=null;
-  if(savings!==null){ const before=cands.filter(c=>!c.savings&&!c.neg&&c.v!==register&&(savingsIdx===null||c.i<savingsIdx));
-    const others=cands.filter(c=>!c.savings&&!c.neg&&c.v!==register);
-    if(before.length) price=before[0].v; else if(others.length) price=others[0].v; else if(register!==null) price=Math.round((register+savings)*100)/100;
-  } else { const sell=cands.filter(c=>c.line.includes('SELLPRICE')); if(sell.length) price=sell[0].v; else if(cands.length) price=Math.max(...cands.map(c=>c.v)); }
-  const stopMarks=['PRODUCTOF','PRICEPER','SELLPRICE','PRICEATREGISTER','INSTANTSAVINGS','ECOFEE','MADEIN'];
-  const nameParts=[]; const startI=codeIdx>=0?codeIdx+1:0;
-  for(let k=startI;k<texts.length;k++){ const tx=texts[k], n=norm(tx);
-    if(stopMarks.some(s=>n.includes(s)) || n.startsWith('PRODUCT')) break;
-    if(n.startsWith('EXP') || /20\d{2}-\d{2}-\d{2}/.test(tx)) break;
-    if(/^[•·●+]/.test(tx.trim())) break;
-    if(/^-?\d{1,4}\.\d{2}$/.test(tx.trim())) break;
-    const cleaned=tx.replace(/\b\d{5,7}\b/g,' ').replace(/-?\d{1,4}\.\d{2}/g,' ').replace(/\$/g,' ').replace(/\s+/g,' ').trim().replace(/^[ .,-]+|[ .,-]+$/g,'');
-    const isWeight=/^\d+(\.\d+)?\s*(kg|lb|g)$/i.test(cleaned);
-    if((cleaned.replace(/[^A-Za-z]/g,'').length>=2) || isWeight) nameParts.push(cleaned);
-    if(isWeight) break; // 重量规格行是名称块的最后一行，其后是价格区
-    if(nameParts.length>=4) break; }
-  const name=nameParts.join(' ');
-  return (code||name||price!==null)?[{item_code:code,item_name:name,price:(price===null?'':price),checked:true}]:[];
-}
-const signFallback=signParse;
-let _paddleOcr=null;
-function signScore(items){ if(!items||!items.length) return -1; const it=items[0]; let s=0; if(it.item_code) s+=40; if(it.price!==''&&it.price!==null&&it.price!==undefined) s+=40; if(it.item_name) s+=Math.min(it.item_name.length,20); if(it.item_name&&it.item_name.length>70) s-=20; return s; }
-async function paddleSignItems(canvas){
-  if(!_paddleOcr){ const mod=await import('https://cdn.jsdelivr.net/npm/@paddleocr/paddleocr-js@0.4.2/+esm'); _paddleOcr=await mod.PaddleOCR.create({lang:'en', ocrVersion:'PP-OCRv5', worker:false, ortOptions:{backend:'wasm'}}); }
-  const blob=await new Promise(r=>canvas.toBlob(r,'image/jpeg',0.92));
-  const [result]=await _paddleOcr.predict(blob);
-  const items=(result&&result.items)?result.items:(Array.isArray(result)?result:[]);
-  const toks=(items||[]).map(it=>{ const poly=it.poly||it.box||[]; let xs=[],ys=[]; if(Array.isArray(poly)) for(const pt of poly){ if(Array.isArray(pt)){ xs.push(pt[0]); ys.push(pt[1]); } }
-    return {text:String(it.text||'').trim(), cx:xs.length?Math.min(...xs):0, cy:ys.length?ys.reduce((a,b)=>a+b,0)/ys.length:0, h:ys.length?(Math.max(...ys)-Math.min(...ys)):20}; }).filter(x=>x.text);
-  toks.sort((a,b)=>a.cy-b.cy||a.cx-b.cx); const lines=[];
-  for(const tk of toks){ const tol=Math.max(15,tk.h*0.6); if(lines.length&&Math.abs(tk.cy-lines[lines.length-1].cy)<=tol) lines[lines.length-1].push(tk); else lines.push([tk]); }
-  const text=lines.map(ln=>[...ln].sort((a,b)=>a.cx-b.cx).map(x=>x.text).join(' ')).join('\n');
-  return signParse(text);
-}
-async function loadScaledCanvas(file){
-  const bmp=await createImageBitmap(file); const target=1200;
-  const scale=bmp.width>target?target/bmp.width:1;
-  const cv=document.createElement('canvas'); cv.width=Math.round(bmp.width*scale); cv.height=Math.round(bmp.height*scale);
-  cv.getContext('2d').drawImage(bmp,0,0,cv.width,cv.height); return cv;
-}
-async function doOCR(files){
-  const list=[...(files||[])].filter(Boolean); if(!list.length) return;
-  show('home'); confirmItems=[];
-  try{ const worker=await Tesseract.createWorker('eng');
-    async function ocrOne(src){ const {data}=await worker.recognize(src); const lines=(data.text||'').split(/\n/).map(s=>s.trim()).filter(Boolean).map(s=>({text:s,conf:(data.confidence?data.confidence/100:0.5)})); return {parsed:parseReceipt(lines), text:data.text||''}; }
-    for(let idx=0; idx<list.length; idx++){
-      const file=list[idx];
-      $('ocrStatus').textContent=`正在识别第 ${idx+1}/${list.length} 张照片…手机上可能要十几秒，请等一下。`;
-      let got=null;
-      // 商品牌专用：先把原图等比缩到 1200 宽直接识别（不裁单据区域），再只抽三项
-      let scaledCv=null;
-      try{ scaledCv=await loadScaledCanvas(file); got=await ocrOne(scaledCv); }catch(e){ got=null; }
-      if(got){ let signItems=signParse(got.text);
-        if(signScore(signItems)<70 && scaledCv){ // 代码或价格没认全时，用更强的识别再试一次（第一次要下载模型，会慢一点）
-          $('ocrStatus').textContent='第一次没认全，正在用更强的识别再试一次（第一次会慢一点）…';
-          try{ const pItems=await paddleSignItems(scaledCv); if(signScore(pItems)>signScore(signItems)) signItems=pItems; }catch(e){}
-        }
-        if(signItems.length && signItems[0].price!=='' && (signItems[0].item_code||signItems[0].item_name)){ confirmItems.push(...signItems); continue; } }
-      try{ const prep=await preprocessReceipt(file); got=await ocrOne(prep.grayCanvas);
-        const good=(got.parsed.items||[]).filter(it=>!it.is_discount && !it.is_fee && (it.item_code||it.item_name)).length;
-        if(good<1){ const p2=await ocrOne(prep.otsuCanvas); const g2=(p2.parsed.items||[]).filter(it=>!it.is_discount && !it.is_fee && (it.item_code||it.item_name)).length; if(g2>good) got=p2; }
-      }catch(e){ got=await ocrOne(file); }
-      let items=signParse(got.text);
-      if(!items.length || items[0].price===''){ const mapped=(got.parsed.items||[]).filter(it=>!it.is_discount && !it.is_fee).map(it=>({item_code:it.item_code||'',item_name:it.item_name||'',price:(it.price===''||it.price==null?'':it.price),checked:true})); if(mapped.length) items=mapped; }
-      else if(items.length===1 && (!items[0].item_name || /^(ITEM|COSTCO)$/i.test(items[0].item_name.trim()))){ const fb=signFallback(got.text); if(fb.length && fb[0].item_name) items[0].item_name=fb[0].item_name; }
-      confirmItems.push(...items);
-    }
-    await worker.terminate();
-    $('ocrStatus').textContent='识别完成，请在下一个页面核对。'; renderConfirm(); show('confirm');
-  }catch(e){ $('ocrStatus').textContent='识别没成功：'+(e.message||e)+'，可以改用手工录入。'; }
-}
-$('fileCamera').addEventListener('change',e=>doOCR(e.target.files));
-$('fileAlbum').addEventListener('change',e=>doOCR(e.target.files));
-// 从已购记录加入（读同一浏览器里以前买过的记录）
-$('goHistory').addEventListener('click',async()=>{ show('history'); const box=$('historyList'); box.innerHTML='正在从云端总库读以前买过的记录…';
-  try{ const recs=await (await CloudP).receiptsAll();
-    const seen=new Map(); recs.forEach(r=>(r.items||[]).forEach(it=>{ if(it.item_code||it.item_name) seen.set((it.item_code||'')+'|'+(it.item_name||''),it); }));
-    const items=[...seen.values()]; box.innerHTML=items.length?'':'<p class="big">云端总库里还没有已入库的小票。先去「已买小票」入库一张，这里就会出现。</p>';
-    items.forEach(it=>{ const d=document.createElement('div'); d.className='rec'; d.innerHTML=`<b>${esc(it.item_name||'')}</b>（${esc(it.item_code||'无代码')}） ${it.price!=null?'$'+esc(it.price):''} `;
-      const b=document.createElement('button'); b.className='delbtn'; b.style.color='#0a7a00'; b.style.borderColor='#0a7a00'; b.textContent='加入待购（入库）';
-      b.addEventListener('click',async()=>{ const r=await wAdd({item_code:it.item_code||'',item_name:it.item_name||'',price:it.price!=null?String(it.price):'',source:'history',created_at:localNowISO()}); msg(r==='dup'?'这个商品已经在待购清单（云端总库）里了。':'已入库（云端总库）✓'); });
-      d.appendChild(b); box.appendChild(d); });
-  }catch(e){ box.innerHTML='读取已入库小票失败：'+esc(e.message||e); }
-});
-CloudP.then(C=>C.requireUser()).then(u=>{ const w=$('whoami'); if(w&&u) w.textContent='（当前账号：'+u.email+'）'; });
-</script>
-</main></body></html>
+<script src="app.js?v=2"></script>
+<script src="wishlist.js?v=2"></script>
+</body></html>
