@@ -1,6 +1,6 @@
 // Costco 小票助手 —— 云端总库（Firebase）共用模块
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc, query, where, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const app = initializeApp({
@@ -18,38 +18,51 @@ let firstState;
 const ready = new Promise(r => { firstState = r; });
 onAuthStateChanged(auth, u => { firstState(u); });
 
+// 2026-12-15：按 Amy 要求改为「用 Google 账号登录」，不再用邮箱 + 密码，也不再注册。
+const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+// 从 Google 跳转回来时，取出登录结果（用 signInWithRedirect 时才会有）
+const redirectDone = getRedirectResult(auth).catch(e => { window.__googleRedirectError = e; return null; });
+
 function overlay() {
   return new Promise(resolve => {
     const d = document.createElement('div');
     d.id = 'cloudLogin';
     d.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;display:flex;align-items:center;justify-content:center;padding:14px';
-    d.innerHTML = `<div style="background:#fff;border-radius:16px;padding:20px;max-width:400px;width:100%;font-size:18px;line-height:1.5">
-      <div style="font-size:24px;font-weight:700;margin-bottom:6px">登录 Costco 小票助手</div>
-      <p style="font-size:15px;color:#555;margin:0 0 10px">登录后，确认入库的小票和待购会存进云端总库，换手机也能查到。</p>
-      <input id="clEmail" type="email" placeholder="邮箱" autocomplete="email" style="width:100%;font-size:19px;padding:12px;margin:6px 0;border:1px solid #999;border-radius:10px">
-      <input id="clPass" type="password" placeholder="密码（至少 6 位）" autocomplete="current-password" style="width:100%;font-size:19px;padding:12px;margin:6px 0;border:1px solid #999;border-radius:10px">
-      <button id="clLogin" style="width:100%;font-size:21px;padding:13px;margin-top:8px;background:#005daa;color:#fff;border:0;border-radius:12px">登录</button>
-      <button id="clReg" style="width:100%;font-size:19px;padding:12px;margin-top:8px;background:#fff;color:#005daa;border:2px solid #005daa;border-radius:12px">第一次用？注册新账号</button>
-      <p id="clMsg" style="color:#b00020;font-size:16px;min-height:1em"></p></div>`;
+    d.innerHTML = '<div style="background:#fff;border-radius:16px;padding:20px;max-width:400px;width:100%;font-size:18px;line-height:1.5">'
+      + '<div style="font-size:24px;font-weight:700;margin-bottom:6px">登录 Costco 小票助手</div>'
+      + '<p style="font-size:15px;color:#555;margin:0 0 10px">用 Google 账号登录后，确认入库的小票和待购会存进云端总库，换手机也能查到。</p>'
+      + '<button id="clGoogle" style="width:100%;font-size:21px;padding:14px;margin-top:8px;background:#fff;color:#1f1f1f;border:2px solid #747775;border-radius:12px;display:flex;align-items:center;justify-content:center;gap:10px">'
+      + '<svg width="22" height="22" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.2C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.2C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.2z"/><path fill="#34A853" d="M24 48c6.3 0 11.6-2.1 15.5-5.7l-7.7-6c-2.1 1.4-4.9 2.3-7.8 2.3-6.3 0-11.6-4.1-13.5-9.9l-7.9 6.2C6.5 42.6 14.6 48 24 48z"/></svg>'
+      + '用 Google 账号登录</button>'
+      + '<p id="clMsg" style="color:#b00020;font-size:16px;min-height:1em"></p></div>';
     document.body.appendChild(d);
     const msg = t => { d.querySelector('#clMsg').textContent = t; };
     const errTxt = e => {
       const c = (e && e.code) || '';
-      if (/invalid-credential|wrong-password|user-not-found/.test(c)) return '邮箱或密码不对。';
-      if (/email-already-in-use/.test(c)) return '这个邮箱已经注册过了，请直接登录。';
-      if (/weak-password/.test(c)) return '密码太短，至少 6 位。';
-      if (/invalid-email/.test(c)) return '邮箱格式不对。';
+      if (/popup-closed-by-user|cancelled-popup-request/.test(c)) return '登录窗口关掉了，请再点一次。';
       if (/unauthorized-domain/.test(c)) return '这个网址还没被允许登录，请联系管理员。';
+      if (/operation-not-allowed/.test(c)) return 'Google 登录还没在后台打开，请联系管理员。';
+      if (/network-request-failed/.test(c)) return '网络不通，请检查网络后再试。';
       return '没成功：' + (e && e.message || e);
     };
-    const go = async fn => {
-      const em = d.querySelector('#clEmail').value.trim(), pw = d.querySelector('#clPass').value;
-      if (!em || !pw) { msg('请填邮箱和密码。'); return; }
-      msg('请稍等…');
-      try { const c = await fn(auth, em, pw); d.remove(); resolve(c.user); } catch (e) { msg(errTxt(e)); }
+    redirectDone.then(r => { if (r && r.user) { d.remove(); resolve(r.user); } else if (window.__googleRedirectError) { msg(errTxt(window.__googleRedirectError)); } });
+    d.querySelector('#clGoogle').onclick = async () => {
+      msg('请在 Google 窗口里选账号…');
+      try {
+        const c = await signInWithPopup(auth, googleProvider);
+        d.remove(); resolve(c.user);
+      } catch (e) {
+        const c = (e && e.code) || '';
+        if (/popup-blocked|operation-not-supported-in-this-environment|web-storage-unsupported/.test(c)) {
+          msg('正在跳转到 Google 登录…');
+          try { await signInWithRedirect(auth, googleProvider); } catch (e2) { msg(errTxt(e2)); }
+          return;
+        }
+        msg(errTxt(e));
+      }
     };
-    d.querySelector('#clLogin').onclick = () => go(signInWithEmailAndPassword);
-    d.querySelector('#clReg').onclick = () => go(createUserWithEmailAndPassword);
   });
 }
 
