@@ -32,7 +32,7 @@ function cleanName(name){
 
 // --- 名称模糊容错（长期原则：关键数字优先，名称允许错1-2字母）---
 // 已知商品词来自历史小票沉淀；后续可由确认入库的商品库扩充。
-const KNOWN_PRODUCTS=['CHICKEN STRP','KS BATH','ORGANIC HOMO','CBTTA 9 GRN','PORK BELLY','PORK LOIN','BOUNTY 12X91','FLOUR 10KG','SOFTSOAP','QUICK OATS','PEROGIES','MINI CUKES','GREEK PLAIN','SHALLOTS','MACKEREL','LISTERINE UC','BENCH PANT','TH BELT','TAHARI LEG','PIZZA SINGLE','BUFFALO','MARBLE CHEDD','DOZ EGGS'];
+const KNOWN_PRODUCTS=['CHICKEN STRP','KS BATH','ORGANIC HOMO','CBTTA 9 GRN','PORK BELLY','PORK LOIN','BOUNTY 12X91','FLOUR 10KG','SOFTSOAP','QUICK OATS','PEROGIES','MINI CUKES','GREEK PLAIN','SHALLOTS','MACKEREL','LISTERINE UC','BENCH PANT','TH BELT','TAHARI LEG','PIZZA SINGLE','BUFFALO','MARBLE CHEDD','DOZ EGGS','SCOTTIES','KS COFFEE','DWNY LT OCN'];
 function _lev(a,b){ const m=a.length,n=b.length; if(!m) return n; if(!n) return m; let prev=Array.from({length:n+1},(_,i)=>i); for(let i=1;i<=m;i++){ let cur=[i]; for(let j=1;j<=n;j++){ cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1)); } prev=cur; } return prev[n]; }
 function _sim(a,b){ if(!a||!b) return 0; const d=_lev(a,b); return 1-d/Math.max(a.length,b.length); }
 function fuzzyCorrectName(raw){
@@ -57,15 +57,44 @@ function _correctPriceToken(tok){
   const m=tok.trim().match(/^(\d{1,3})'(\d{2})$/);
   return m? parseFloat(m[1]+'.'+m[2]) : null;
 }
+// 2026-12-16 Amy 定的折扣规则：金额后面带负号（5.00- / 6.00-GP）= 打折；编码前四位是 0000（0000399239）= 打折编码；
+// 折扣行常写成「0000折扣码 / 被折商品代码 金额-」。OCR 常把开头的 0 切掉、把 / 认成 7 或 |、把负号丢掉，所以几条线索任一成立就算折扣。
+function _discountLine(t){
+  const s=String(t).trim();
+  const amtM=[...s.matchAll(/(\d{1,4}\.\d{2})\s*(-)?/g)]; const last=amtM.length?amtM[amtM.length-1]:null;
+  const neg=!!(last&&last[2]) || /\d\.\d{2}\s*-\s*(GP|G)?\s*$/.test(s);
+  const lead=s.match(/^[^\dA-Za-z]{0,3}[A-Za-z]{0,2}(\d{3,14})/);
+  const code=lead?lead[1]:'';
+  const longCode=/^0000\d{3,}/.test(code) || code.length>=8;     // 商品代码最多 7 位；8 位以上一定是折扣码
+  const refM=s.match(/(\d{5,14})\s*[\/|]\s*(\d{3,7})\b/) || s.match(/(\d{8,14})\s+[7lI1]?\s*[\/|]?\s*(\d{4,7})\b/) || s.match(/^\W{0,3}\/\s*(\d{3,7})\b/);
+  const slash=/^\W{0,3}\/|\d\s*\/\s*\d|TPD\//i.test(s);
+  const nameWord=/[A-Za-z]{3,}/.test(s.replace(/\b(GP|G)\b/gi,''));          // 商品行一定有名称；折扣行只有代码和金额
+  const digitRuns=(s.match(/\d{3,}/g)||[]).length;
+  const noName=!nameWord && last && digitRuns>=2;                           // 「代码 代码 金额」没有名称 = 折扣行（/ 和负号都被认丢时）
+  if(!(neg || ((longCode||(slash&&refM)) && !nameWord) || noName)) return null;
+  if(/ENVIR|DEPOSIT|TOTAL|SUBTOTAL|\bTAX\b|DISCOUNT/i.test(s)) return null;
+  let ref=''; if(refM) ref=refM[2]||refM[1]||''; if(ref===code) ref='';
+  return {code, ref, amount:last?parseFloat(last[1]):null, conf: (neg&&(longCode||slash))?0.9:0.6};
+}
+function _discSum(items){ let s=0; for(const it of items){ if(it.is_discount) continue; if(Array.isArray(it.discounts)&&it.discounts.length){ for(const d of it.discounts) s+=Math.abs(Number(d.amount)||0); } else if(it.discount!==''&&it.discount!==undefined&&it.discount!==null) s+=Math.abs(Number(it.discount)||0); } return Math.round(s*100)/100; }
 function parseReceipt(inputLines){
   // Tesseract 常把小数点认成逗号或带空格: 29,99 / 4 .00 -> 29.99 / 4.00 (仅用于解析, 不改原始文字)
-  const lines=inputLines.map(l=>({...l,text:String(l.text).replace(/(\d)\s+\.(\d{2})/g,'$1.$2').replace(/(\d),(\d{2})\b/g,'$1.$2')}));
+  const lines=inputLines.map(l=>({...l,text:String(l.text).replace(/(\d)\s+\.(\d{2})/g,'$1.$2').replace(/(\d),(\d{2})\b/g,'$1.$2')
+    // 2026-12-16 真实小票：Tesseract 把小数点认成空格或 "-"：19 99 / 9 69 / 0 07 / 23 - 72 / 6 - 00- / 5. 00- GP
+    .replace(/(\d)\.\s+(\d{2})\b/g,'$1.$2')
+    .replace(/(^|\s)(\d{1,3})\s+-\s+(\d{2})(?=\s*-?\s*(?:GP|G)?\s*$)/,'$1$2.$3')
+    .replace(/^(?!.*\d\.\d{2})(.*\s)(\d{1,3})\s(\d{2})(\s*-)?(\s*(?:GP|G))?\s*$/,'$1$2.$3$4$5')}));
   const full=lines.map(l=>l.text).join('\n');
   let store='', storeConf=0.5;
   const m1=full.match(/#\s*(\d{3})\b/), m2=full.match(/Whse[:\s]*(\d{3})/i);
   if(m1&&m2&&m1[1]===m2[1]){store=m1[1];storeConf=0.98;} else if(m2){store=m2[1];storeConf=0.9;} else if(m1){store=m1[1];storeConf=0.85;}
+  if(!store){ // #255 认歪时：底部「Whse:255 Trm:202」或「日期 时间 255 202 127 702」
+    const w=full.match(/(\d{3})\s*T[rn]m\s*[:;]/i) || full.match(/\d{1,2}\s?:\s?\d{2}\s?:\s?\d{2}\s+(\d{3})\s+\d{3}\s+\d{3}\s+\d{3}/);
+    if(w){ store=w[1]; storeConf=0.7; } }
   const dates={}; let dateConf=0.5;
   for(const l of lines){ for(const m of l.text.matchAll(DATE_RE)){ if(+m[2]>12||+m[3]>31) continue; const d=`${m[1]}-${String(+m[2]).padStart(2,'0')}-${String(+m[3]).padStart(2,'0')}`; dates[d]=(dates[d]||0)+1; dateConf=Math.max(dateConf,l.conf??0.5); } }
+  if(!Object.keys(dates).length){ // 斜杠被认成 7 / . 时（2026712715 11:20:37、2026/.12715 11:20）：只认紧跟时间的
+    for(const l of lines){ const m=l.text.match(/(20\d{2})[\/.\-7 ]{1,2}(\d{1,2})[\/.\-7 ]{1,2}(\d{1,2})\s+\d{1,2}\s?:\s?\d{2}/); if(m&&+m[2]>=1&&+m[2]<=12&&+m[3]>=1&&+m[3]<=31){ const d=`${m[1]}-${String(+m[2]).padStart(2,'0')}-${String(+m[3]).padStart(2,'0')}`; dates[d]=(dates[d]||0)+1; dateConf=0.6; } } }
   let purchaseDate = Object.keys(dates).length? Object.entries(dates).sort((a,b)=>b[1]-a[1])[0][0] : '';
   if(dates && Math.max(0,...Object.values(dates))>=2) dateConf=Math.max(dateConf,0.95);
   const auth={};
@@ -80,27 +109,55 @@ function parseReceipt(inputLines){
     const t=l.text, up=t.toUpperCase(), p=_price(t);
     if(/\bTAX\b/.test(up) && !up.includes('NUMBER') && p!==null){ tax=p; taxConf=l.conf??0.5; }
   }
+  {
+    const cand={}; const add=(v,w)=>{ if(v===null||v===undefined||isNaN(v)) return; const k=v.toFixed(2); cand[k]=(cand[k]||0)+w; };
+    let pst=null,gst=null;
+    for(const l of lines){ const up=l.text.toUpperCase(), p=_price(l.text); if(p===null) continue;
+      if(/\bTAX\b/.test(up)&&!up.includes('NUMBER')) add(p, /T?AL\W*\s*TAX/.test(up)?1.2:1);
+      if(/PST/.test(up)&&!/GST/.test(up)) pst=p; if(/GST/.test(up)&&!/PST/.test(up)&&!/#/.test(up)) gst=p; }
+    if(pst!==null&&gst!==null) add(Math.round((pst+gst)*100)/100,1.1);
+    const best=Object.entries(cand).sort((a,b)=>b[1]-a[1])[0];
+    if(best && (tax===null || best[1]>=2 || cand[tax.toFixed(2)]===undefined || best[1]>cand[tax.toFixed(2)])){ tax=parseFloat(best[0]); if(best[1]>=2) taxConf=Math.max(taxConf,0.95); }
+  }
   for(const l of lines){ const t=l.text, up=t.toUpperCase(), p=_price(t); if(p===null) continue;
     let lab=up.split(/\s+/)[0]? up.split(/\s+/)[0].replace(/[^A-Z]/g,'') : ''; lab=lab.replace(/1/g,'T').replace(/0/g,'O');
     if(lab.startsWith('SUBTOTA')||up.includes('SUBTOTAL')) subtotal=p;
-    if((lab==='TOTAL'||/\bTOTAL\b/.test(up))&&!up.includes('NUMBER')&&!up.includes('TAX')){ total=p; totalConf=l.conf??0.5; }
+    if((lab==='TOTAL'||/\bTOTAL\b/.test(up))&&!up.includes('NUMBER')&&!up.includes('TAX')&&!/DISC|COUNT\(/.test(up)){ total=p; totalConf=l.conf??0.5; }
     if(up.includes('AMOUNT')&&total===null){ total=p; totalConf=l.conf??0.5; }
   }
+  // 2026-12-16：TOTAL DISCOUNT(S) $17.00 = 全部折扣之和（用来核对折扣有没有漏）
+  let totalDiscount=null;
+  for(const l of lines){ const up=l.text.toUpperCase(); if(/DISC|ISCOUNT/.test(up)&&!/^\s*0000/.test(l.text)){ const p=_price(l.text); if(p!==null) totalDiscount=Math.abs(p); } }
+  // TOTAL 被黑底反白、认不出时：用付款行（MasterCard / AMOUNT / VISA / DEBIT）上的金额，两行以上一致才用
+  let totalFromTender=false, totalCalculated=false;
+  if(total===null){ const tc={}; for(const l of lines){ const up=l.text.toUpperCase(); if(/MASTERCARD|VISA|DEBIT|AMOUNT|UNT:|AMEX/.test(up)){ const p=_price(l.text); if(p!==null&&p>0) tc[p.toFixed(2)]=(tc[p.toFixed(2)]||0)+1; } }
+    const calc=(subtotal!==null&&tax!==null)?Math.round((subtotal+tax)*100)/100:null;
+    const ok=Object.entries(tc).filter(([v])=>subtotal===null||(parseFloat(v)>=subtotal-0.005&&parseFloat(v)<=subtotal*1.2));
+    ok.sort((a,b)=>((calc!==null&&Math.abs(parseFloat(b[0])-calc)<0.005)?10:0)+b[1]-(((calc!==null&&Math.abs(parseFloat(a[0])-calc)<0.005)?10:0)+a[1]));
+    const b=ok[0];
+    if(b&&(b[1]>=2||(calc!==null&&Math.abs(parseFloat(b[0])-calc)<0.005)||subtotal!==null)){ total=parseFloat(b[0]); totalConf=(b[1]>=2||(calc!==null&&Math.abs(total-calc)<0.005))?0.9:0.6; totalFromTender=true; }
+    else if(calc!==null){ total=calc; totalConf=0.5; totalCalculated=true; } }
   // TOTAL 小数点被 OCR 吃掉 (如 TOTAL 13889): 仅当候选/100 大于小计且不超过小计*1.3 才低置信补回, 不乱猜
   if(total===null && subtotal!==null){
     for(const l of lines){ const up=l.text.toUpperCase(); if(!/\bTOTAL\b/.test(up)||up.includes('NUMBER')||up.includes('TAX')) continue; const m=l.text.match(/(\d{4,6})\s*$/); if(m){ const cand=parseInt(m[1])/100; if(cand>subtotal && cand<subtotal*1.3){ total=cand; totalConf=0.5; break; } } }
   }
   // 总计金额在 AMOUNT/MasterCard 等多行重复出现时互相印证, 提高数字置信 (不改值)
   if(total!==null){ let hits=0; for(const l of lines){ if(_price(l.text)===total) hits++; } if(hits>=2) totalConf=Math.max(totalConf,0.9); }
-  let expected=null;
+  let expected=null; const cntVotes={};
+  for(const l of lines){ const n=l.text.toUpperCase().replace(/[^A-Z0-9]/g,'');
+    const m=n.match(/NUMBEROF(?:PRESCANNED)?(?:I?TEMS|TITEMS)(?:SOLD)?T?(\d{1,3})$/) || n.match(/ITEMSSOLD(\d{1,3})$/) || n.match(/SOLD(\d{1,3})$/);
+    if(m){ const v=parseInt(m[1]); if(v>0) cntVotes[v]=(cntVotes[v]||0)+1; } }
   for(const l of lines){ const n=l.text.toUpperCase().replace(/[^A-Z0-9]/g,'');
     let m=n.match(/(?:T?OTAL|TOTAL)NUMBEROF(?:PRESCANNED)?ITEMS(?:SOLD)?(\d+)/); if(m) expected=parseInt(m[1]);
     let m2=n.match(/ITEMSSOLD(\d+)/); if(m2&&expected===null) expected=parseInt(m2[1]);
     let m3=n.match(/NUMBEROF(?:PRESCANNED)?ITEMS(?:SOLD)?(\d{1,3})/); if(m3&&expected===null) expected=parseInt(m3[1]); // TOTAL 两字被认丢时，NUMBER OF ... ITEMS= N 本身也够定件数
   }
+  { const vb=Object.entries(cntVotes).sort((a,b)=>b[1]-a[1]); if(vb.length && (expected===null || (cntVotes[expected]||0)<vb[0][1])) expected=parseInt(vb[0][0]); }
   const mark=t=>t.toUpperCase().replace(/[^A-Z0-9]/g,'');
   let zs=-1, ze=lines.length;
-  lines.forEach((l,i)=>{ const n=mark(l.text); if(n.includes('STARTOFPRE')||n.includes('STARTOFITEMS')) zs=i; if((n.includes('ENDOFPRE')||n.includes('ENDOFITEMS'))&&ze===lines.length) ze=i; });
+  lines.forEach((l,i)=>{ const n=mark(l.text); if((n.includes('STARTOFPRE')||n.includes('TARTOFPRE')||n.includes('STARTOFITEMS'))&&zs<0) zs=i; if((n.includes('ENDOFPRE')||n.includes('ENDOFITEMS'))&&ze===lines.length) ze=i; });
+  // 结束标记被认歪（ID OF PRE-SCANNED ITEMS）时：START 之后第一行含 OFPRESCANNED / NUMBEROF / SUBTOTAL 的就是商品区结束
+  if(ze===lines.length){ for(let i=Math.max(0,zs+1);i<lines.length;i++){ const n=mark(lines[i].text); if((n.includes('OFPRESCANNED')&&!n.includes('START'))||n.includes('NUMBEROF')||/SUBTOTA/.test(n)){ ze=i; break; } } }
   let itemLines = zs>=0? lines.slice(zs+1,ze) : lines.slice(0,ze);
   if(!itemLines.length) itemLines=lines;
   const items=[]; const skipWords=['TOTAL','SUBTOTAL','TAX','AMOUNT','CHANGE','MASTERCARD','REFERENCE','AUTH','INVOICE','MEMBER'];
@@ -136,7 +193,8 @@ function parseReceipt(inputLines){
       continue;
     }
     if(pending!==null){ pending=[pending[0],pending[1],pending[2],pending[3]+1]; if(pending[3]>2) pending=null; }
-    if(/ENVIR|EPOSIT|DEP[AEOA0]SIT|DEPOSIT|\bPOSIT\b/i.test(t)){ attachFee(_feeFromLine(t,l.conf)); pending=null; continue; } // 费用不当商品、金额不串给下一件；按顺序挂到上一件商品下面
+    if(/ENVIR|EPOSIT|DEP[AEOA0]SIT|DEPOSIT|\bPOSIT\b/i.test(t)){ attachFee(_feeFromLine(t,l.conf)); pending=null; continue; }
+    { const dl=_discountLine(t); if(dl){ items.push({item_code:dl.code,item_name:'折扣',price:dl.amount===null?'':-dl.amount,quantity:1,confidence:Math.min(l.conf??0.5,dl.conf),is_discount:true,discount:'',discount_code:'',discount_for:dl.ref,attached_fees:[],raw_text:t}); pending=null; continue; } } // 费用不当商品、金额不串给下一件；按顺序挂到上一件商品下面
     if(/^20\d{2}[/\-]\d{1,2}[/\-]/.test(t)) continue; // 底部日期行不是商品
     // 行首杂字符 (Tesseract 常加 £/§/单个数字) 先剥掉; 代码与 **KS 这类符号黏连也要拆
     let tt=t.replace(/^\S{1,3}\s+[^\dA-Za-z]{1,3}\s+(?=\d{3,12}\b)/,'').replace(/^\S{1,3}\s+(?=\d{3,12}\b)/,'').replace(/^[^\dA-Za-z]{1,4}\s+(?=\d{3,12}\b)/,'').replace(/^\d\s+(?=\d{3,12}\b)/,'');
@@ -157,6 +215,9 @@ function parseReceipt(inputLines){
         const discLike=/^\s*\//.test(m2[2].trim()) || /\d{1,4}\.\d{2}\s*-\s*(GP|G)?(\s|$)/.test(t) || /TPD\//i.test(t) || /^0000\d{5,}/.test(m2[1]);
         if(discLike){ items.push({item_code:m2[1],item_name:'折扣',price:-Math.abs(parseFloat(m2[3])),quantity:1,confidence:Math.min(l.conf??0.5,0.5),is_discount:true,discount:'',discount_code:'',discount_for:'',attached_fees:[]}); }
         else { const [nm]=cleanName(m2[2].trim()); const fz=fuzzyCorrectName(nm); const ni={item_code:m2[1],item_name:fz.name,price:parseFloat(m2[3]),quantity:1,confidence:Math.min(l.conf??0.5,0.6),name_corrected:fz.corrected,name_similarity:fz.similarity,is_discount:false,discount:'',discount_code:'',discount_for:'',attached_fees:[]}; items.push(ni); lastProduct=ni; claimPendingFees(ni); }
+      } else if(zs>=0 && !skipWords.some(w=>t.toUpperCase().includes(w))){
+        const m3=t.match(/^(.*?[A-Za-z]{2,}.*?)\s+(\d{1,4}\.\d{2})\s*(?:GP|G)?\s*$/);
+        if(m3){ const [nm]=cleanName(m3[1].replace(/^[^A-Za-z]+/,'').trim()); const fz=fuzzyCorrectName(nm); const ni={item_code:'',item_name:fz.name||nm,price:parseFloat(m3[2]),quantity:1,confidence:0.4,name_corrected:fz.corrected,name_similarity:fz.similarity,is_discount:false,discount:'',discount_code:'',discount_for:'',attached_fees:[],code_missing:true}; items.push(ni); lastProduct=ni; claimPendingFees(ni); }
       }
       continue;
     }
@@ -199,16 +260,21 @@ function parseReceipt(inputLines){
     const inZone=new Set(itemLines);
     for(const l of lines){ if(inZone.has(l)) continue; const t=String(l.text||''); if(/ENVIR|DEP[AEOA0]SIT|DEPOSIT|\bPOSIT\b/i.test(t)) attachFee(_feeFromLine(t,l.conf)); }
   }
-  const merged=[];
+  const merged=[]; const unreadDisc=[]; const orphanDisc=[];
   for(const it of items){
-    if(it.is_discount && typeof it.price!=='number') continue; // 折扣行金额没认出: 它不是商品, 不能占一件的数(金额会在金额核对里以差额报警)
+    if(it.is_discount && typeof it.price!=='number'){ unreadDisc.push(it); continue; } // 折扣行金额没认出: 它不是商品, 不能占一件的数(金额会在金额核对里以差额报警)
     const isDiscRow=it.is_discount&&typeof it.price==='number'&&it.price<0;
     if(isDiscRow&&merged.length&&!merged[merged.length-1].is_discount){
       const prev=merged[merged.length-1];
+      if(!Array.isArray(prev.discounts)) prev.discounts=[];
+      prev.discounts.push({code:String(it.item_code||''),ref:String(it.discount_for||''),amount:Math.abs(it.price),raw_text:it.raw_text||''});
+      if((!prev.item_code || String(prev.item_code).length>7) && /^\d{3,7}$/.test(String(it.discount_for||''))){ prev.item_code=String(it.discount_for); prev.code_from_discount=true; }
+      if(typeof prev.price==='number' && Math.abs(it.price)>prev.price+0.005) prev.discount_too_big=true;
+      { const rf=String(it.discount_for||''); if(/^\d{3,7}$/.test(rf) && prev.item_code && String(prev.item_code)!==rf && !prev.code_from_discount) prev.discount_ref_conflict=rf; } // 不自动改，只提示核对
       if(prev.discount===''){ prev.discount=it.price; prev.discount_code=it.item_code; prev.discount_for=it.discount_for||prev.item_code; }
       else { prev.discount=Math.round((parseFloat(prev.discount)+it.price)*100)/100; prev.discount_code=(String(prev.discount_code||'')+'+'+it.item_code).replace(/^\++/,''); }
       prev.confidence=Math.min(prev.confidence,it.confidence);
-    } else merged.push(it);
+    } else if(isDiscRow){ orphanDisc.push(it); merged.push(it); } else merged.push(it);
   }
   for(const it of merged){ if(!Array.isArray(it.attached_fees)) it.attached_fees=[]; }
   // 费用按小票顺序摊平（顺序=所属商品在清单中的顺序），供金额核对/入库兼容字段使用
@@ -224,7 +290,10 @@ function parseReceipt(inputLines){
   const feesSum=Math.round(fees.reduce((a,f)=>a+(typeof f.amount==='number'?f.amount:0),0)*100)/100;
   const fullSubSum=Math.round((itemsSum+feesSum)*100)/100;
   const fullAmountDiff=(subtotal!==null&&subtotal!==undefined)? Math.round((subtotal-fullSubSum)*100)/100 : amountDiff;
-  return {items_sum:itemsSum,fees:fees,unattached_fees:unattached_fees,fees_sum:feesSum,tax:tax,tax_confidence:tax!==null?taxConf:0.3,full_sum:fullSubSum,amount_diff:fullAmountDiff,amount_mismatch:(()=>{ const fc=fullAmountCheck(itemsSum,feesSum,tax,subtotal,total); return fc.level==='warn_large'||fc.level==='mid'; })(),store_code:store,store_confidence:storeConf,purchase_date:purchaseDate,date_confidence:purchaseDate?dateConf:0.3,total:total,total_confidence:total!==null?totalConf:0.3,subtotal:subtotal,items:merged,expected_item_count:expected,product_count:productCount,count_mismatch:expected!==null&&productCount!==expected};
+  return {items_sum:itemsSum,fees:fees,unattached_fees:unattached_fees,fees_sum:feesSum,tax:tax,tax_confidence:tax!==null?taxConf:0.3,full_sum:fullSubSum,amount_diff:fullAmountDiff,amount_mismatch:(()=>{ const fc=fullAmountCheck(itemsSum,feesSum,tax,subtotal,total); return fc.level==='warn_large'||fc.level==='mid'; })(),store_code:store,store_confidence:storeConf,purchase_date:purchaseDate,date_confidence:purchaseDate?dateConf:0.3,total:total,total_confidence:total!==null?totalConf:0.3,subtotal:subtotal,items:merged,expected_item_count:expected,product_count:productCount,count_mismatch:expected!==null&&productCount!==expected,
+    total_from_tender:totalFromTender, total_calculated:totalCalculated, total_discount:totalDiscount, discounts_sum:_discSum(merged), discount_count:merged.reduce((a,it)=>a+((it.discounts||[]).length||(it.discount!==''&&it.discount!==undefined&&it.discount!==null&&!it.is_discount?1:0)),0),
+    unread_discount_rows:unreadDisc.length, orphan_discount_rows:orphanDisc.length,
+    discount_mismatch: totalDiscount!==null && Math.abs(_discSum(merged)-totalDiscount)>0.005};
 }
 if(typeof module!=='undefined'&&module.exports) module.exports={parseReceipt,cleanName,dedupeMergeParts,seamRowMatch,amountCheck,fullAmountCheck,fuzzyCorrectName};
 
@@ -335,7 +404,20 @@ function _pickVoted(parts, get, confGet){
   let best=null; for(const e of seen.values()){ if(!best || e.count>best.count || (e.count===best.count && e.first<best.first)) best=e; }
   return best?{value:best.value,conf:best.conf}:null;
 }
+// 2026-12-16：多张合并后也带上折扣核对（TOTAL DISCOUNT(S)）和“总计是算出来的”标记
 function dedupeMergeParts(parts){
+  const m=_dedupeMergePartsCore(parts);
+  let td=null, calc=false, tender=false;
+  for(const r of (parts||[])){ if(r&&r.total_discount!==null&&r.total_discount!==undefined) td=r.total_discount; }
+  const last=(parts||[]).filter(r=>r&&r.total!==null&&r.total!==undefined).slice(-1)[0];
+  if(last&&m.total===last.total){ calc=!!last.total_calculated; tender=!!last.total_from_tender; }
+  m.total_discount=td; m.total_calculated=calc; m.total_from_tender=tender;
+  m.discounts_sum=_discSum(m.items||[]);
+  m.discount_count=(m.items||[]).reduce((a,it)=>a+(it.is_discount?0:((it.discounts||[]).length||(it.discount!==''&&it.discount!==undefined&&it.discount!==null?1:0))),0);
+  m.discount_mismatch= td!==null && Math.abs(m.discounts_sum-td)>0.005;
+  return m;
+}
+function _dedupeMergePartsCore(parts){
   parts=(parts||[]).filter(Boolean);
   // 头部字段按多张互相印证选值（原逻辑第一张有值就锁死：第一张门店认错时，后面认对了也救不回来）
   const _sv=_pickVoted(parts,r=>r.store_code,r=>r.store_confidence??0.5);

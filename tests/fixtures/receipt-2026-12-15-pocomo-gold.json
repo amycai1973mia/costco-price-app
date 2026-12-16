@@ -1,0 +1,145 @@
+{
+ "source": "Amy 2026-12-16 发来的真实小票照片 receipt.jpg（EXIF 方向 6，摆正后 3000×4000），放大+提高对比度后逐行人工核对",
+ "image": "/workspace/costco-receipt-2026-12-16/receipt.jpg",
+ "store": "Port Coquitlam #255",
+ "store_code": "255",
+ "date": "2026-12-15",
+ "time": "11:20",
+ "products": [
+  {
+   "code": "1774179",
+   "name": "DWNY LT OCN",
+   "price": 24.99,
+   "tax": "GP",
+   "discount": {
+    "code": "0000399239",
+    "ref": "1774179",
+    "amount": 5
+   }
+  },
+  {
+   "code": "2446056",
+   "name": "SCOTTIES",
+   "price": 27.99,
+   "tax": "GP",
+   "discount": {
+    "code": "0000399245",
+    "ref": "2446056",
+    "amount": 6
+   }
+  },
+  {
+   "code": "669",
+   "name": "5 DOZ EGGS",
+   "price": 19.99
+  },
+  {
+   "code": "695035",
+   "name": "ORGANIC HOMO",
+   "price": 9.69,
+   "fees": [
+    {
+     "name": "ENVIRO FEE",
+     "amount": 0.07
+    },
+    {
+     "name": "DEPOSIT",
+     "amount": 0.1
+    }
+   ]
+  },
+  {
+   "code": "31097",
+   "name": "PORK LOIN",
+   "price": 23.72,
+   "discount": {
+    "code": "0000405296",
+    "ref": "31097",
+    "amount": 6
+   }
+  },
+  {
+   "code": "326031",
+   "name": "CHICKEN STRP",
+   "price": 16.99
+  },
+  {
+   "code": "15071",
+   "name": "KS COFFEE",
+   "price": 29.99
+  }
+ ],
+ "lines": [
+  [
+   "1774179",
+   "DWNY LT OCN",
+   "24.99 GP"
+  ],
+  [
+   "0000399239",
+   "/ 1774179",
+   "5.00-GP"
+  ],
+  [
+   "2446056",
+   "SCOTTIES",
+   "27.99 GP"
+  ],
+  [
+   "0000399245",
+   "/ 2446056",
+   "6.00-GP"
+  ],
+  [
+   "669",
+   "5 DOZ EGGS",
+   "19.99"
+  ],
+  [
+   "695035",
+   "ORGANIC HOMO",
+   "9.69"
+  ],
+  [
+   "",
+   "ENVIRO FEE C",
+   "0.07"
+  ],
+  [
+   "",
+   "DEPOSIT CL",
+   "0.10"
+  ],
+  [
+   "31097",
+   "PORK LOIN",
+   "23.72"
+  ],
+  [
+   "0000405296",
+   "/ 31097",
+   "6.00-"
+  ],
+  [
+   "326031",
+   "CHICKEN STRP",
+   "16.99"
+  ],
+  [
+   "15071",
+   "KS COFFEE",
+   "29.99"
+  ]
+ ],
+ "item_count": 7,
+ "products_sum": 153.36,
+ "discounts_total": 17,
+ "fees_total": 0.17,
+ "subtotal": 136.53,
+ "tax": 5.04,
+ "pst_7": 2.94,
+ "gst_5": 2.1,
+ "total": 141.57,
+ "checks": "153.36 − 17.00 + 0.17 = 136.53；136.53 + 5.04 = 141.57；GP 商品折后 19.99+21.99=41.98，×7%=2.94 PST，×5%=2.10 GST",
+ "notes": "最初整图预览读成的 PORK LOIN 24.99/23.12、SCOTTIES 027886086、折扣 0000386657 5.00-/0000495345/0000405296 3.50-、ORG PONS AMD 8.87、门店 #265 都是误读；放大后折扣是 5.00+6.00+6.00=17.00，与 TOTAL DISCOUNT(S) 一致；漏看的第 7 件是 669 5 DOZ EGGS 19.99。DWNY LT OCN 的 LT 被斜笔迹部分盖住。"
+}

@@ -48,9 +48,12 @@ table.items{width:100%;border-collapse:collapse;table-layout:fixed;font-size:19p
 table.items th,table.items td{border-bottom:1px solid #ddd;padding:5px 3px;text-align:left;vertical-align:middle;overflow:hidden}
 table.items th{font-size:17px;color:#333;padding:6px 3px}
 input.field.itemfield{font-size:19px;padding:8px 6px;min-height:44px;border-width:1.5px;border-radius:8px}
-input.field.f-discount{font-size:17px;padding:5px 6px;min-height:36px;border-width:1.5px;border-radius:8px;color:#d6336c;font-weight:700;width:100%}
-tr.discrow td{padding:2px 3px 6px;border-bottom:1px solid #eee;background:#fff}
-.disc-label{color:#d6336c;font-size:16px;font-weight:700;white-space:nowrap}
+input.field.f-discount{font-size:17px;padding:5px 6px;min-height:36px;border-width:1.5px;border-radius:8px;color:#d00000;font-weight:700;width:100%;border-color:#d00000}
+tr.discrow td{padding:2px 3px 6px;border-bottom:1px solid #eee;background:#fff0f0}
+/* 2026-12-16 Amy：所有折扣用红字列出，挂在所属商品下面，显示折扣编码（0000…）和 /被折商品代码 */
+.disc-label{color:#d00000;font-size:15px;font-weight:700;line-height:1.25;white-space:normal}
+.disc-label .dcode{display:block;font-size:13px;font-weight:600;color:#d00000;word-break:break-all}
+#discCheck.ok{color:#0a7a42} #discCheck.bad{color:#d00000}
 .noteTxt{font-size:14px;line-height:1.3}
 #undoBox{display:none;margin:8px 0}
 #undoDel{width:auto;display:inline-block;font-size:17px;padding:9px 14px;margin:0;background:#666}
@@ -182,6 +185,7 @@ tr.feerow td{background:#f4f7fb}
     <div class="sb-cmp" id="sbCompare">跟小票上的金额对比会显示在这里。</div>
   </div>
   <p id="count" class="big"></p>
+  <p id="discCheck" class="big"></p>
   <p id="amount" class="small"></p>
   <p id="fullAmount" class="big"></p>
   <div id="dedupBox"></div>
@@ -337,6 +341,8 @@ $('start').addEventListener('click',async()=>{
         }
       }
     });
+    // 2026-12-16 迭代测试：tesseract.js 默认 psm 6（整块）在密集小票上行会串；psm 3（自动版面）件数/金额全对上
+    try{ await worker.setParameters({tessedit_pageseg_mode:'3'}); }catch(e){}
     async function ocr(canvas){
       const {data}=await worker.recognize(canvas);
       const lines=(data.text||'').split(/\n/).map(s=>s.trim()).filter(Boolean).map(s=>({text:s,conf:(data.confidence?data.confidence/100:0.5)}));
@@ -469,13 +475,23 @@ function createItemRow(it){
   });
   tr.querySelectorAll('input').forEach(el=>el.addEventListener('input',()=>refreshCountAfterRowEdit()));
   tb.appendChild(tr);
-  if(it.discount!==''&&it.discount!==undefined&&it.discount!==null){
+  // 每一条折扣单独一行红字（一件商品可能有两条折扣）；旧记录只有 discount 合计时显示一行
+  if(it.discount_too_big){ tr.querySelector('.f-price').classList.add('warn'); }
+  const _discList=(Array.isArray(it.discounts)&&it.discounts.length)? it.discounts.map(x=>({code:x.code||'',ref:x.ref||'',amount:-Math.abs(Number(x.amount)||0)}))
+    : ((it.discount!==''&&it.discount!==undefined&&it.discount!==null)? [{code:it.discount_code||'',ref:it.discount_for||'',amount:-Math.abs(Number(it.discount)||0)}] : []);
+  for(const dd of _discList){
     const d=document.createElement('tr'); d.className='itemrow-discount discrow';
-    d.innerHTML='<td></td><td class="disc-label">↳ 折扣</td><td><input class="field f-discount" inputmode="decimal" type="text" autocomplete="off" aria-label="折扣金额"></td><td></td>';
-    d.querySelector('.f-discount').value=Number(it.discount).toFixed(2);
+    d.innerHTML='<td></td><td class="disc-label">↳ 折扣<span class="dcode"></span></td><td><input class="field f-discount" inputmode="decimal" type="text" autocomplete="off" aria-label="折扣金额"></td><td></td>';
+    const codeTxt=[dd.code, dd.ref?('/'+dd.ref):''].filter(Boolean).join(' ');
+    d.querySelector('.dcode').textContent=codeTxt;
+    d.dataset.code=dd.code; d.dataset.ref=dd.ref;
+    d.querySelector('.f-discount').value=Number(dd.amount).toFixed(2);
     d.querySelector('.f-discount').addEventListener('input',()=>refreshCountAfterRowEdit());
     tr.dataset.hasDiscount='1'; tb.appendChild(d);
   }
+  if(!it.manual && it.code_from_discount){ note.className='note'; note.textContent='代码是从下面折扣行的 /代码 补上的，请扫一眼'; }
+  if(!it.manual && it.discount_ref_conflict){ note.className='note2'; note.textContent='下面折扣行写的是 /'+it.discount_ref_conflict+'，和这件的代码不一样，请对照小票核对代码'; }
+  if(!it.manual && it.code_missing && !it.code_from_discount){ note.className='note2'; note.textContent='代码没认出来，请照小票补上'; }
   for(const f of (it.attached_fees||[])) createFeeRow(f);
   return tr;
 }
@@ -521,6 +537,8 @@ function render(r,raw){
   setNum('subtotal',(r.subtotal!==null&&r.subtotal!==undefined)?Number(r.subtotal).toFixed(2):'',0.99);
   if(r.subtotal===null||r.subtotal===undefined) $('subtotal').classList.add('warn');
   setNum('countInput',r.product_count, r.count_mismatch?0.3:0.99);
+  _expectedDiscount=(r.total_discount!==null&&r.total_discount!==undefined)?Number(r.total_discount):null;
+  if(r.total_calculated){ $('total').classList.add('warn'); $('total').title='总计没认出来，是按 小计＋税 算的，请对照小票'; }
   _currentItems=r.items||[]; _expectedCount=(r.expected_item_count!==null&&r.expected_item_count!==undefined)?r.expected_item_count:null;
   const tb=$('items'); tb.innerHTML='';
   if($('donePanel')) $('donePanel').style.display='none';
@@ -551,7 +569,19 @@ function render(r,raw){
   $('raw').textContent=raw;
   $('result').scrollIntoView({behavior:'smooth'});
 }
-let _lastDeleted=null;
+let _lastDeleted=null; let _expectedDiscount=null;
+// 折扣核对：红字折扣行加起来 vs 小票底部 TOTAL DISCOUNT(S)
+function refreshDiscountCheck(){
+  const el=$('discCheck'); if(!el) return;
+  let n=0,sum=0; document.querySelectorAll('#items .f-discount').forEach(x=>{ const v=x.value.trim(); if(v!==''){ n++; sum+=Math.abs(Number(v)||0); } });
+  sum=Math.round(sum*100)/100;
+  if(_expectedDiscount!==null){
+    const ok=Math.abs(sum-_expectedDiscount)<0.005;
+    el.textContent=ok? `折扣核对：共 ${n} 条折扣（红字），合计 $${sum.toFixed(2)}，和小票 TOTAL DISCOUNT(S) $${_expectedDiscount.toFixed(2)} 对上了 ✓`
+                     : `折扣核对：红字折扣 ${n} 条，合计 $${sum.toFixed(2)}，小票 TOTAL DISCOUNT(S) 写 $${_expectedDiscount.toFixed(2)}，差 $${Math.abs(sum-_expectedDiscount).toFixed(2)} ⚠ 可能漏了一条折扣或金额认错，请对照小票`;
+    el.className='big '+(ok?'ok':'bad');
+  } else { el.textContent=n? `折扣核对：共 ${n} 条折扣（红字），合计 $${sum.toFixed(2)}（小票底部 TOTAL DISCOUNT(S) 没认出来，请自己对一下）` : ''; el.className='big'; }
+}
 function updateSubtotalBar(sm,ac){
   const bar=$('subtotalBar'); if(!bar) return;
   const taxTxt=(sm.tax===null||sm.tax===undefined)?'税还没认出/没填':('税 $'+Number(sm.tax).toFixed(2));
@@ -572,6 +602,7 @@ function updateSubtotalBar(sm,ac){
   bar.classList.toggle('sb-warn', !!warn);
 }
 function refreshAmountAfterRowEdit(){
+  refreshDiscountCheck();
   const sm=sumsFromDOM();
   if(typeof fullAmountCheck==='function'){
     const ac=fullAmountCheck(sm.items, sm.fees, sm.tax, sm.subtotal, sm.total);
@@ -597,7 +628,7 @@ function refreshCountAfterRowEdit(){
   const ci=$('countInput'); if(ci) ci.value=n;
   if(_expectedCount!==null && _expectedCount!==undefined){
     const mismatch=n!==_expectedCount;
-    $('count').textContent=mismatch?((n<_expectedCount?`件数核对：现在有 ${n} 件，小票底部写 ${_expectedCount} 件，还差 ${_expectedCount-n} 件，可能是中间有一段没拍到，请补拍中间那段`:`件数核对：现在有 ${n} 件，小票底部写 ${_expectedCount} 件，多了 ${n-_expectedCount} 件 ⚠ 请重点核对是不是认多了`)):(`件数核对：现在 ${n} 件，和小票底部 ${_expectedCount} 件对上了 ✓`);
+    $('count').textContent=mismatch?((n<_expectedCount?`件数核对：现在有 ${n} 件，小票底部写 $${_expectedCount} 件，还差 ${_expectedCount-n} 件，可能是中间有一段没拍到，请补拍中间那段`:`件数核对：现在有 ${n} 件，小票底部写 $${_expectedCount} 件，多了 ${n-_expectedCount} 件 ⚠ 请重点核对是不是认多了`)):(`件数核对：现在 ${n} 件，和小票底部 ${_expectedCount} 件对上了 ✓`);
     $('count').className=mismatch?'big warn':'big';
   } else {
     $('count').textContent=`件数核对：现在有 ${n} 件商品（小票底部件数没认出来，没法自动核对）`;
@@ -616,7 +647,9 @@ collectReceipt=function(){
       last={item_code:code,item_name:name,price:pv===''? '':Number(pv),discount:'',attached_fees:[],manual:!!tr.dataset.manual,kind:'item'};
       items.push(last);
     } else if(tr.querySelector('.f-discount') && last){
-      const dv=tr.querySelector('.f-discount').value.trim(); last.discount=dv===''? '':Number(dv);
+      const dv=tr.querySelector('.f-discount').value.trim();
+      if(dv!==''){ const v=-Math.abs(Number(dv)); last.discount=last.discount===''? v : Math.round((Number(last.discount)+v)*100)/100;
+        if(!last.discounts) last.discounts=[]; last.discounts.push({code:tr.dataset.code||'',ref:tr.dataset.ref||'',amount:Math.abs(v)}); }
     } else if(tr.classList.contains('feerow')){
       const n=tr.querySelector('.f-fee-name'), a=tr.querySelector('.f-fee-amount'); if(!n||!a) return;
       const av=a.value.trim();
@@ -653,7 +686,7 @@ async function renderRecords(){
       const hasAttached=(rec.items||[]).some(it=>(it.attached_fees||[]).length);
       const feeHtml=hasAttached?'':(rec.fees||[]).map(f=>`<div class="small">费用 ${esc(f.fee_name)} $${f.amount===''||f.amount===undefined?'—':Number(f.amount).toFixed(2)}${f.manual?'（手填）':''}</div>`).join('');
       const taxHtml=(rec.tax!==null&&rec.tax!==undefined)?`<div class="small">税 TAX $${Number(rec.tax).toFixed(2)}</div>`:'';
-      det.innerHTML=((rec.items||[]).map(it=>`<div class="small">${esc(it.item_code)} ${esc(it.item_name)} $${it.price===''?'—':Number(it.price).toFixed(2)}${it.manual?'（手填）':''}${it.discount!==''&&it.discount!==undefined&&it.discount!==''?('（折扣 $'+Number(it.discount).toFixed(2)+'）'):''}</div>`+(it.attached_fees||[]).map(f=>`<div class="small" style="color:#3d5a80">↳ 环保费/押金 ${esc(f.fee_name)} $${f.amount===''||f.amount===undefined?'—':Number(f.amount).toFixed(2)}${f.manual?'（手填）':''}</div>`).join('')).join('')||'<div class="small">没有商品</div>')+feeHtml+taxHtml;
+      det.innerHTML=((rec.items||[]).map(it=>`<div class="small">${esc(it.item_code)} ${esc(it.item_name)} $${it.price===''?'—':Number(it.price).toFixed(2)}${it.manual?'（手填）':''}</div>`+((Array.isArray(it.discounts)&&it.discounts.length)?it.discounts.map(d=>`<div class="small" style="color:#d00000;font-weight:700">↳ 折扣 ${esc(d.code||'')}${d.ref?' /'+esc(d.ref):''} -$${Number(d.amount).toFixed(2)}</div>`).join(''):((it.discount!==''&&it.discount!==undefined&&it.discount!==null)?`<div class="small" style="color:#d00000;font-weight:700">↳ 折扣 -$${Math.abs(Number(it.discount)).toFixed(2)}</div>`:''))+(it.attached_fees||[]).map(f=>`<div class="small" style="color:#3d5a80">↳ 环保费/押金 ${esc(f.fee_name)} $${f.amount===''||f.amount===undefined?'—':Number(f.amount).toFixed(2)}${f.manual?'（手填）':''}</div>`).join('')).join('')||'<div class="small">没有商品</div>')+feeHtml+taxHtml;
       div.querySelector('.delbtn').addEventListener('click',async()=>{ if(confirm('确定从云端总库删除这一张小票吗？')){ await idbDelete(rec.id); renderRecords(); } });
       box.appendChild(div);
     }
