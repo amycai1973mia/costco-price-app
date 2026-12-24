@@ -38,8 +38,9 @@ await page.locator('#tabbar a.tab[data-tab="receipts"]').click({ force: true });
 await page.waitForTimeout(800);
 const recText = await page.locator('#receiptView').innerText();
 for (const inv of ['203511', '202179', '205115', '207541']) ok(recText.includes(inv), '小票列表含发票 ' + inv);
-ok(recText.includes('待核'), '12/11 显示待核');
-ok(recText.includes('0.30'), '12/11 显示差 $0.30');
+ok(!recText.includes('待核') && !recText.includes('0.30'), '12/11 不再显示待核或 $0.30');
+ok(/1\s*item|1 项/.test(hero) && hero.includes('5.00'), '汇总为 1 项 $5.00: ' + hero);
+ok(!todo.includes('PORK LOIN'), '待处理不含虚设的猪里脊调价');
 await page.locator('#tabbar a.tab[data-tab="wishlist"]').click({ force: true });
 await page.waitForTimeout(1200);
 ok((await page.title()).includes('Mini Cost'), '待购页标题: ' + await page.title());
@@ -62,6 +63,73 @@ const realErrors = errors.filter(e => !/Failed to load resource|net::ERR|firebas
 ok(realErrors.length === 0, '无 JS 控制台报错' + (realErrors.length ? ': ' + realErrors.join(' || ') : ''));
 if (errors.length) console.log('console/page errors:', errors.join(' || '));
 if (failed.length) console.log('http>=400:', failed.join(' || '));
+
+// 调价详情来源
+await page.goto(base + 'index.html?test=1', { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1200);
+const pizzaAdj = page.locator('#adjTodo .row', { hasText: 'PIZZA' }).first();
+if (await pizzaAdj.count()) {
+  await pizzaAdj.click({ force: true });
+  await page.waitForTimeout(400);
+  const detail = await page.locator('#adjDetailBody').innerText();
+  ok(/官网优惠|Official offer/.test(detail), '优惠来源显示官网优惠: ' + detail.replace(/\s+/g, ' ').slice(0, 220));
+  ok(detail.includes('2027-01-03') || detail.includes('2027'), '优惠/截止日期带年份');
+} else ok(false, '找不到披萨调价行');
+
+// 测试模式确认入库只写本地，不碰 Firestore
+const cloudHits = [];
+page.on('request', req => {
+  const u = req.url();
+  if (/firestore\.googleapis\.com|firestore/.test(u) && req.method() !== 'GET') cloudHits.push(req.method() + ' ' + u);
+});
+await page.goto(base + 'index.html?view=receipts&test=1', { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(800);
+ok(await page.locator('#cloudLogin').count() === 0, '测试模式不弹出登录框');
+await page.locator('#fabReceipt').click({ force: true });
+await page.waitForTimeout(300);
+await page.locator('#goManualReceipt').click({ force: true });
+await page.waitForTimeout(300);
+await page.fill('#mStore', '255');
+await page.fill('#mDate', '20261220');
+await page.fill('#mSubtotal', '9.99');
+await page.fill('#mTax', '0');
+await page.fill('#mTotal', '9.99');
+const code = page.locator('#mItems .m-code').first();
+if (await code.count()) {
+  await code.fill('111222');
+  await page.locator('#mItems .m-name').first().fill('TEST LOCAL');
+  await page.locator('#mItems .m-price').first().fill('9.99');
+}
+await page.locator('#mGoConfirm').click({ force: true });
+await page.waitForTimeout(500);
+await page.locator('#saveBtn').click({ force: true });
+await page.waitForTimeout(800);
+const saveMsg = await page.locator('#saveMsg').innerText().catch(() => '');
+const stored = await page.evaluate(() => localStorage.getItem('mini_cost_test_extra_receipts') || '');
+ok(stored.includes('TEST LOCAL') || stored.includes('111222'), '确认入库写入本地测试存储: ' + stored.slice(0, 180));
+ok(cloudHits.length === 0, '测试模式确认入库不写 Firestore' + (cloudHits.length ? ': ' + cloudHits.join(' | ') : ''));
+ok(await page.locator('#cloudLogin').count() === 0, '未登录测试模式入库后不卡在登录框');
+
+await page.goto(base + 'wishlist.html?test=1', { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(1000);
+ok(page.url().includes('wishlist'), '切到待购页: ' + page.url());
+ok(await page.evaluate(() => localStorage.getItem('mini_cost_test_mode')) === '1', '切到待购后仍是测试模式');
+ok(await page.locator('#cloudLogin').count() === 0, '待购测试模式不要求登录');
+await page.locator('#fabWish').click({ force: true });
+await page.waitForTimeout(300);
+await page.locator('#goManual').click({ force: true });
+await page.waitForTimeout(300);
+await page.fill('#mCode', '555666');
+await page.fill('#mName', 'WISH LOCAL');
+await page.fill('#mPrice', '3.21');
+await page.locator('#manualSave').click({ force: true });
+await page.waitForTimeout(600);
+const wish = await page.evaluate(() => localStorage.getItem('mini_cost_test_wishlist') || '');
+ok(wish.includes('WISH LOCAL') || wish.includes('555666'), '待购新增只写本机: ' + wish.slice(0, 180));
+const wishText = await page.locator('body').innerText();
+ok(wishText.includes('WISH LOCAL') || wishText.includes('555666'), '待购列表显示本地新增');
+ok(cloudHits.length === 0, '待购测试模式不写 Firestore' + (cloudHits.length ? ': ' + cloudHits.join(' | ') : ''));
+
 await browser.close();
 console.log(fail ? 'FAILED ' + fail : 'UI ALL PASS');
 process.exit(fail ? 1 : 0);

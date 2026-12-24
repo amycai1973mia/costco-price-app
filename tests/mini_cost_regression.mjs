@@ -57,9 +57,21 @@ for (const src of four) {
 
 const r1211 = byId['test-1211'];
 const rev = MC.reviewReceipt(r1211);
-ok('12/11 标待核', rev.needs_review === true, rev.reasons.join('; '));
-ok('12/11 差额是 $0.30', rev.reasons.some(x => x.includes('0.30')), rev.reasons.join('; '));
-ok('12/11 不改原始总计 101.95', r1211.total === 101.95 && r1211.subtotal === 90.93);
+ok('12/11 小计 97.80 金额闭合，不标待核', rev.needs_review === false && Number(r1211.subtotal) === 97.80, rev.reasons.join('; '));
+ok('12/11 校验集小计已改为 97.80', Number(four[0].subtotal) === 97.80, String(four[0].subtotal));
+ok('12/11 不改原始总计 101.95', r1211.total === 101.95 && Number(r1211.subtotal) === 97.80);
+const synthetic = {
+  id: 'synthetic-030', store_code: '255', purchase_date: '2026-12-11', invoice_number: '999001', item_count: 2,
+  subtotal: 20.00, tax: 1.00, total: 21.00,
+  items: [
+    { item_code: '1', item_name: 'A', price: 10.15, discount: '', attached_fees: [] },
+    { item_code: '2', item_name: 'B', price: 10.15, discount: '', attached_fees: [] }
+  ]
+};
+const synBefore = JSON.stringify(synthetic);
+const synRev = MC.reviewReceipt(synthetic);
+ok('合成小票小计差 $0.30 标待核', synRev.needs_review === true && synRev.reasons.some(x => x.includes('0.30')), synRev.reasons.join('; '));
+ok('合成小票待核不改原数', JSON.stringify(synthetic) === synBefore && synthetic.subtotal === 20.00);
 ok('12/11 短货号 84、669 保留', appItems(r1211).some(i => i.item_code === '84') && appItems(r1211).some(i => i.item_code === '669'));
 
 for (const id of ['test-1215', 'test-1219', 'test-1224']) {
@@ -103,8 +115,18 @@ ok('Pepsi 310052 不配 310062', pepsi.length === 1 && pepsi[0].matched === fals
 
 const loin97 = all.adjustments.filter(a => a.item_code === '31097');
 const loin98 = [...all.adjustments, ...all.returnRebuy].filter(a => a.item_code === '31098');
-ok('Pork Loin 31097 可按自己的货号匹配', loin97.length === 1 && loin97[0].receipt_id === 'test-1215', JSON.stringify(loin97[0] || null));
-ok('Pork Loin 31098 不误配 31097', loin98.length === 0 && all.skipped.some(a => a.item_code === '31098' && a.matched === false));
+ok('默认样例不再给 31097 虚设现价', loin97.length === 0);
+ok('默认 30 天可调价只有 12/04 披萨 1 项', all.adjustments.length === 1 && all.adjustments[0].receipt_id === 'test-1204' && Math.abs(all.adjustments[0].refund - 5) < 0.001, JSON.stringify(all.adjustments.map(a => a.receipt_id + ':' + a.item_code + ':' + a.refund)));
+const isolatedSales = [{ item_code: '31097', item_name: 'PORK LOIN', current_price: 15.72 }];
+const isolated = MC.classifyReceipts(samples, isolatedSales, asOf);
+ok('Pork Loin 31097 可按自己的货号匹配', isolated.adjustments.some(a => a.item_code === '31097' && a.receipt_id === 'test-1215'));
+ok('Pork Loin 31098 不误配 31097', !isolated.adjustments.some(a => a.item_code === '31098') && !isolated.returnRebuy.some(a => a.item_code === '31098') && isolated.skipped.some(a => a.item_code === '31098' && a.matched === false));
+ok('Pepsi 样例现价 13.99', sales.some(x => x.item_code === '310062' && Number(x.current_price) === 13.99));
+ok('披萨样例来源 official', sales.some(x => x.item_code === '2392786' && x.source === 'official'));
+ok('来源文案三种', MC.sourceLabel('official') === '官网优惠' && MC.sourceLabel('in_store') === '店内实拍' && MC.sourceLabel('community') === '网友分享');
+ok('尾数 .97 清仓特价', MC.priceEndingLabel(12.97) === '清仓特价');
+ok('尾数 .00 门店清货', MC.priceEndingLabel(8) === '门店清货');
+ok('尾数 .99 无清仓标签', MC.priceEndingLabel(13.99) === '');
 
 for (const code of ['1774179', '2446056', '31098']) {
   const hit = [...all.adjustments, ...all.returnRebuy].filter(a => a.item_code === code);
@@ -141,6 +163,27 @@ ok('登录文案 Mini Cost', fs.readFileSync(path.join(root, 'docs/firebase-app.
 ok('Google 登录仍在，没有邮箱密码注册', /signInWithPopup/.test(fs.readFileSync(path.join(root, 'docs/firebase-app.js'), 'utf8')) && !/createUserWithEmailAndPassword/.test(fs.readFileSync(path.join(root, 'docs/firebase-app.js'), 'utf8')));
 ok('静态资源是相对路径', !/src="\//.test(fs.readFileSync(path.join(root, 'docs/index.html'), 'utf8')) && fs.readFileSync(path.join(root, 'docs/index.html'), 'utf8').includes('src="mini-cost.js"'));
 
+
+// 优惠有效期
+const pizzaSale = [{ item_code: '2392786', item_name: 'PIZZA SINGLE', current_price: 13.99, sale_from: '2026-12-21', sale_to: '2027-01-17', source: 'official' }];
+const ended = MC.classifyItem({ id: 'e', store_code: '548', purchase_date: '2026-12-04', invoice_number: '1' }, { item_code: '2392786', item_name: 'PIZZA SINGLE', price: 18.99 }, pizzaSale, '2027-01-18');
+ok('优惠已结束不能调价', ended.kind === 'none' && ended.reason === 'sale_ended' && ended.reason_text === '优惠已结束，截止 2027-01-17', JSON.stringify(ended));
+const notStarted = MC.classifyItem({ id: 'n', store_code: '548', purchase_date: '2026-12-04', invoice_number: '1' }, { item_code: '2392786', item_name: 'PIZZA SINGLE', price: 18.99 }, pizzaSale, '2026-12-20');
+ok('优惠未开始不能调价', notStarted.kind === 'none' && notStarted.reason === 'sale_not_started' && notStarted.reason_text === '优惠未开始，2026-12-21 起', JSON.stringify(notStarted));
+const rebuyEnded = MC.classifyItem({ id: 'r', store_code: '255', purchase_date: '2026-10-08', invoice_number: '1' }, { item_code: '2392786', item_name: 'PIZZA SINGLE', price: 18.49 }, pizzaSale, '2027-01-18');
+ok('优惠已结束时 31–90 天也不进退货重买', rebuyEnded.kind === 'none' && rebuyEnded.reason === 'sale_ended', JSON.stringify(rebuyEnded));
+const shortSale = [{ item_code: '2392786', current_price: 13.99, sale_from: '2026-12-21', sale_to: '2026-12-28' }];
+const minAdj = MC.classifyItem({ id: 'm', store_code: '548', purchase_date: '2026-12-04', invoice_number: '1' }, { item_code: '2392786', price: 18.99 }, shortSale, '2026-12-24');
+ok('调价截止日取 min(购买+30天, sale_to)', minAdj.kind === 'adjustment' && minAdj.deadline === '2026-12-28', JSON.stringify(minAdj));
+const shortReturn = [{ item_code: '2392786', current_price: 13.99, sale_to: '2026-12-30' }];
+const minRet = MC.classifyItem({ id: 'mr', store_code: '255', purchase_date: '2026-10-08', invoice_number: '1' }, { item_code: '2392786', price: 18.49 }, shortReturn, '2026-12-24');
+ok('退货重买截止日取 min(购买+90天, sale_to)', minRet.kind === 'return_rebuy' && minRet.deadline === '2026-12-30', JSON.stringify(minRet));
+ok('12/04 截止日仍是购买+30天，因为早于 sale_to', adj1204[0] && adj1204[0].deadline === '2027-01-03');
+
+const invLines = fs.readFileSync(path.join(dir, 'receipt-2026-12-15-pocomo-tesseract-A4.txt'), 'utf8').split(/\n/).map(s => s.trim()).filter(Boolean).map(t => ({ text: t, conf: 0.8 }));
+const invParsed = dedupeMergeParts([parseReceipt(invLines)]);
+ok('解析保存发票号 202179', String(invParsed.invoice_number) === '202179', String(invParsed.invoice_number));
+ok('collectReceipt 保存 invoice_number', fs.readFileSync(path.join(root, 'docs/index.html'), 'utf8').includes('invoice_number:_parsedInvoice'));
 console.log(rows.join('\n'));
 console.log(fail ? 'FAILED ' + fail : 'ALL PASS ' + rows.length);
 process.exit(fail ? 1 : 0);
