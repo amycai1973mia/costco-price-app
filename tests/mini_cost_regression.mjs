@@ -184,6 +184,23 @@ const invLines = fs.readFileSync(path.join(dir, 'receipt-2026-12-15-pocomo-tesse
 const invParsed = dedupeMergeParts([parseReceipt(invLines)]);
 ok('解析保存发票号 202179', String(invParsed.invoice_number) === '202179', String(invParsed.invoice_number));
 ok('collectReceipt 保存 invoice_number', fs.readFileSync(path.join(root, 'docs/index.html'), 'utf8').includes('invoice_number:_parsedInvoice'));
+
+const AI = MC.aiReceiptParser;
+ok('aiReceiptParser 接口齐全', AI && ['getConfig','saveConfig','clearConfig','isReady','parseReceiptImage'].every(k => typeof AI[k] === 'function'));
+AI.clearConfig();
+ok('AI 未配置状态', AI.status() === '未配置' && AI.isReady() === false, AI.status());
+AI.saveConfig({ enabled: false, endpoint: 'https://example.test/ai', apiKey: 'secret-test-key' });
+const saved = AI.getConfig();
+ok('AI 配置可保存并读取', saved.endpoint === 'https://example.test/ai' && saved.apiKey === 'secret-test-key' && saved.enabled === false);
+ok('AI 已配置但未启用', AI.status() === '已配置，等待启用' && AI.isReady() === false, AI.status());
+AI.saveConfig({ enabled: true, endpoint: 'https://example.test/ai', apiKey: 'secret-test-key' });
+ok('AI 已启用', AI.status() === '已启用' && AI.isReady() === true, AI.status());
+const reserved = await AI.parseReceiptImage('data:image/png;base64,xx');
+ok('AI 已启用但仍是预留，不假装识别', reserved && reserved.ok === false && reserved.reason === 'not_implemented');
+AI.clearConfig();
+ok('AI 清空后回到未配置', AI.status() === '未配置' && AI.getConfig().apiKey === '' && AI.getConfig().endpoint === '');
+const notReady = await AI.parseReceiptImage(null);
+ok('AI 未配置时 parse 返回预留提示', notReady && notReady.ok === false && notReady.message === 'AI 模块已预留，配置 API 后即可使用');
 console.log(rows.join('\n'));
 console.log(fail ? 'FAILED ' + fail : 'ALL PASS ' + rows.length);
 process.exit(fail ? 1 : 0);
