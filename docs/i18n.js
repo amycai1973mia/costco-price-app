@@ -3,7 +3,21 @@
 // 语言选择：设置里「跟随系统（默认）/ 中文 / English」，存在本机 localStorage 'cpa_lang'；
 // 跟随系统时，系统语言是 zh 开头就用中文，其他情况用英文。
 (function(){
-const EN = {"{n} 项 · 约 ${s}|1":"1 item · about ${s}",
+const EN = {"载入 4 张真实测试小票（12/11–12/24）":"Load 4 real test receipts (Dec 11–24)",
+"同时载入测试现价，用来看调价和 31–90 天退货重买。不影响扫码、拍照和真实登录数据。":"Also loads sample current prices so adjustments and 31–90 day return-and-rebuy can be seen. Scan, photo, and signed-in data are not changed.",
+"测试数据：4 张真实小票（12/11–12/24），另附 12/04、10/08 披萨验收样例。只存在本机，不影响真实登录数据。":"Test data: 4 real receipts (Dec 11–24), plus Dec 4 and Oct 8 pizza samples. Stored only on this device.",
+"退出测试数据":"Exit test data",
+"已载入测试小票":"Test receipts loaded",
+"已退出测试数据":"Left test data",
+"31–90 天退货重买":"31–90 day return and rebuy",
+"差价 ${d}":"Difference ${d}",
+"{d} 购于 #{s} · 实付 ${p} · 现价 ${n}":"{d} at #{s} · paid ${p} · now ${n}",
+"发票 {n}":"Invoice {n}",
+"验收样例":"Check sample",
+"待核":"Needs review",
+"测试小票只在本机，退出测试即可恢复":"Test receipts stay on this device. Exit test data to go back.",
+"测试模式不会清空真实小票":"Test mode does not clear your real receipts",
+"{n} 项 · 约 ${s}|1":"1 item · about ${s}",
 "{n} 件|1":"1 item",
 "还有 {n} 张在 30 天内|1":"1 more receipt within 30 days",
 "剩 {n} 天|1":"1 day left",
@@ -18,7 +32,7 @@ const EN = {"{n} 项 · 约 ${s}|1":"1 item · about ${s}",
 "已自动去掉分张接缝重复的 {n} 行 ✓|1":"Removed 1 duplicate row where photos overlap ✓",
 "件数核对：现在有 {n} 件商品（小票底部件数没认出来，没法自动核对）|1":"Item count: 1 (the receipt's item count was not found)",
 "，{d} 件已经在清单里，跳过了。|1":", 1 already on the list (skipped).",
-"Costco 价格调整":"Costco Price Adjust",
+"Mini Cost":"Mini Cost",
 "调价":"Adjust",
 "小票":"Receipts",
 "待购":"Wishlist",
@@ -242,7 +256,7 @@ const EN = {"{n} 项 · 约 ${s}|1":"1 item · about ${s}",
 "商品详情":"Item details",
 "已过 30 天":"Past 30 days",
 "剩 {n} 天":"{n} days left",
-"登录 Costco 价格调整":"Sign in to Costco Price Adjust",
+"登录 Mini Cost":"Sign in to Mini Cost",
 "用 Google 账号登录后，小票和待购会存进云端，换手机也能查到。":"Sign in with Google to keep your receipts and wishlist in the cloud, on any phone.",
 "用 Google 账号登录":"Sign in with Google",
 "登录窗口关掉了，请再点一次。":"The sign-in window was closed. Please tap again.",
@@ -299,7 +313,7 @@ function apply(root){
   root.querySelectorAll('[data-i18n-aria]').forEach(el=>{ if(el.dataset.i18nAriaKey===undefined) el.dataset.i18nAriaKey=el.getAttribute('aria-label')||''; el.setAttribute('aria-label',T(el.dataset.i18nAriaKey)); });
   document.documentElement.lang=lang()==='zh'?'zh-CN':'en';
   if(document.title && !document.body.dataset.titleKey){ document.body&&(document.body.dataset.titleKey=document.title); }
-  if(document.body&&document.body.dataset.titleKey){ const k=document.body.dataset.titleKey; document.title=lang()==='en'? k.replace('Costco 价格调整','Costco Price Adjust').replace('待购','Wishlist') : k; }
+  if(document.body&&document.body.dataset.titleKey){ const k=document.body.dataset.titleKey; document.title=lang()==='en'? k.replace('待购','Wishlist') : k; }
 }
 function setPref(p){ try{ localStorage.setItem(KEY,p); }catch(e){} window.dispatchEvent(new Event('langchange')); }
 document.documentElement.lang=lang()==='zh'?'zh-CN':'en';
