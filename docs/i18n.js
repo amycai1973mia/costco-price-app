@@ -4,6 +4,15 @@
 // 跟随系统时，系统语言是 zh 开头就用中文，其他情况用英文。
 (function(){
 const EN = {
+"正在打折，值得买":"On sale — worth buying",
+"折后价":"Sale price",
+"搜索货号 / 品名，如 31098 或 KIMCHI":"Search item number / name, e.g. 31098 or KIMCHI",
+"加载更多（剩余 {n} 项）":"Load more ({n} left)",
+"正常价 {p}":"Regular ${p}",
+"折后 {p}":"Sale ${p}",
+"立减 {p}":"Save ${p}",
+"暂无参考价":"No reference price yet",
+"正常参考价":"Regular reference price",
 "✓ 核对通过 · 确认入库":"✓ Check passed · Save receipt",
 "金额未对齐 · 仍要入库":"Amounts do not match · Save anyway",
 "总计还没填，金额未对齐":"Total is missing, amounts do not match",
