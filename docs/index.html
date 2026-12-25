@@ -183,7 +183,8 @@ tr.inlinebar td{padding:4px 2px 6px;background:#f4f9ff}
 .v2-hist-summary .kpis{display:flex;gap:12px;flex-wrap:wrap;margin-top:6px;font-weight:700}
 .v2-photo-btn{display:inline-flex;align-items:center;gap:4px;width:auto;margin:6px 0 0;padding:5px 10px;font-size:13px;font-weight:600;border-radius:8px;background:#f1f5f9;color:#0f172a;border:1px solid #cbd5e1}
 .v2-sec-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
-.v2-toggle{display:inline-flex;align-items:center;gap:6px;font-size:13.5px;font-weight:600;color:#334155;cursor:pointer}
+.v2-toggle{display:inline-flex;align-items:center;gap:6px;min-height:44px;min-width:44px;padding:6px 8px;font-size:13.5px;font-weight:600;color:#334155;cursor:pointer}
+#receiptView #recordsCard,#receiptView #historyResultCard{padding-bottom:96px}
 .v2-toggle input{width:18px;height:18px;accent-color:#005daa}
 .v2-photo-mgmt{margin-top:14px;margin-bottom:76px;font-size:14px;color:#475569}
 .v2-photo-mgmt .rowline{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
@@ -219,7 +220,7 @@ tr.inlinebar td{padding:4px 2px 6px;background:#f4f9ff}
 
 <!-- A2 小票（第 1 层） -->
 <section id="receiptView" class="view" style="display:none">
-  <div class="appbar"><h1 data-i18n>小票</h1><button type="button" class="iconbtn" id="toggleSearch" data-i18n-aria aria-label="搜索">🔍</button></div>
+  <div class="appbar"><h1 data-i18n>小票</h1></div>
   <div class="cardx pad" id="testEntryReceipts" style="margin-bottom:10px"></div>
   <div class="cardx pad v2-hist-box" id="historySearchBox">
     <div class="v2-hist-bar">
@@ -1268,7 +1269,7 @@ $('fileAlbum').addEventListener('change',()=>{ Shell.closeSheet('addSheet'); if(
 const _render0=render; render=function(r,raw){ const x=_render0(r,raw); if(curView!=='confirm') openView('confirm'); return x; };
 // 小票列表：筛选和搜索
 document.querySelectorAll('#recFilter button').forEach(b=>b.addEventListener('click',()=>{ recFilter=b.dataset.f; renderRecords(); }));
-$('toggleSearch').addEventListener('click',()=>{ const i=$('recordSearch'); const show=i.style.display==='none'; i.style.display=show?'block':'none'; if(show) i.focus(); else { i.value=''; renderRecords(); } });
+const _ts=$('toggleSearch'); if(_ts) _ts.addEventListener('click',()=>{ const i=$('recordSearch'); const show=i.style.display==='none'; i.style.display=show?'block':'none'; if(show) i.focus(); else { i.value=''; renderRecords(); } });
 
 // —— A1 调价（默认首页）——
 function adjRow(a){
@@ -1627,9 +1628,7 @@ if(_rb) _rb.addEventListener('click',async()=>{
       freqBox.innerHTML = '<div class="empty">' + esc(MiniCostV2.tr('近 1 年买过 ≥2 次的常买商品暂无新折扣', 'No frequent-rebuy items (bought 2+ times in 1y) on discount')) + '</div>';
     } else {
       freqBox.innerHTML = fDeals.slice(0, 8).map(f => {
-        const badge = f.validNow
-          ? '<span class="chip green">' + esc(MiniCostV2.tr('正在打折', 'On sale')) + '</span>'
-          : '<span class="chip grey">' + esc(MiniCostV2.tr('近期有折扣记录，以门店现场为准', 'Recent sale — verify in store')) + '</span>';
+        const badge = '<span class="chip grey">' + esc(MiniCostV2.tr('近期有折扣', 'Recent deal')) + '</span>';
         return '<div class="row static"><div class="m"><div class="t">' + esc(f.item_name) + '</div>'
           + '<div class="d">' + esc(MiniCostV2.tr('近 1 年买过 ' + f.buyCount + ' 次 · 折后参考 $' + f.salePrice.toFixed(2), 'Bought ' + f.buyCount + 'x in 1y · Sale $' + f.salePrice.toFixed(2))) + '</div>'
           + '<div class="chips">' + badge + '</div></div></div>';

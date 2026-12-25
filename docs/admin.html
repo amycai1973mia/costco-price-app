@@ -75,7 +75,9 @@ table{width:100%;border-collapse:collapse;font-size:14px}
 th,td{padding:11px 12px;text-align:left;border-bottom:1px solid var(--line);vertical-align:middle}
 th{background:#f8fafc;color:#475569;font-size:12.5px;font-weight:700;white-space:nowrap}
 tr:last-child td{border-bottom:0}
-.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+#view-dashboard table th,#view-dashboard table td{font-variant-numeric:tabular-nums}
+#view-dashboard table th:not(:first-child),#view-dashboard table td.num{text-align:right}
 .chip{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap}
 .chip.ok{background:var(--ok-soft);color:var(--ok)}
 .chip.warn{background:var(--warn-soft);color:var(--warn)}
@@ -174,10 +176,10 @@ tr:last-child td{border-bottom:0}
             <thead>
               <tr>
                 <th data-t="colDate">日期</th>
-                <th data-t="colDau">活跃客户数</th>
-                <th data-t="colScans">录票次数</th>
-                <th data-t="colMatches">调价命中数</th>
-                <th data-t="colWishes">新增待购</th>
+                <th class="num" data-t="colDau">活跃客户数</th>
+                <th class="num" data-t="colScans">录票次数</th>
+                <th class="num" data-t="colMatches">调价命中数</th>
+                <th class="num" data-t="colWishes">新增待购</th>
               </tr>
             </thead>
             <tbody id="activityTbody"></tbody>
