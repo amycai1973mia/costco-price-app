@@ -476,6 +476,70 @@ await page.addStyleTag({ content: '.appbar,.tabbar,.savebar{position:static!impo
 await page.screenshot({ path: '/workspace/mini-cost-plan/verify_review_mobile_v3.png', fullPage: true });
 }
 
+
+{
+await page.setViewportSize({ width: 390, height: 844 });
+await page.addInitScript(() => localStorage.setItem('cpa_lang', 'zh'));
+await page.goto(base + 'index.html?test=1', { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(700);
+await page.locator('#quickAddReceipt').click();
+await page.waitForTimeout(200);
+await page.locator('#goManualReceipt').click();
+await page.waitForTimeout(250);
+await page.fill('#mStore', '259');
+await page.fill('#mDate', '20261224');
+const seed=[['366500','SOFTSOAP LS','14.99'],['1920495','KS DIAPER S6','46.99'],['2392786','PIZZA SINGLE','17.99'],['2392786','PIZZA SINGLE','17.99']];
+for (let i=0;i<seed.length;i++){
+  if (await page.locator('#mItems .mrow').count()<=i) await page.locator('#mAddItem').click();
+  const row=page.locator('#mItems .mrow').nth(i);
+  await row.locator('.m-code').fill(seed[i][0]);
+  await row.locator('.m-name').fill(seed[i][1]);
+  await row.locator('.m-price').fill(seed[i][2]);
+}
+await page.fill('#mSubtotal','89.96');
+await page.fill('#mTax','7.44');
+await page.fill('#mTotal','7.44');
+await page.locator('#mGoConfirm').click();
+await page.waitForTimeout(500);
+await page.evaluate(() => {
+  const tb=document.getElementById('items'); tb.innerHTML='';
+  createItemRow({item_code:'366500', item_name:'SOFTSOAP LS', price:14.99});
+  createItemRow({item_code:'1920495', item_name:'KS DIAPER S6', price:46.99});
+  createItemRow({item_code:'2392786', item_name:'PIZZA SINGLE', price:17.99, discount:-4, discounts:[{amount:4}]});
+  createItemRow({item_code:'2392786', item_name:'PIZZA SINGLE', price:17.99, discount:-4, discounts:[{amount:4}]});
+  refreshCountAfterRowEdit();
+});
+const totalShown=await page.locator('#total').inputValue();
+ok(totalShown==='97.40', '总计被误填成税额时自动改成小计+税: '+totalShown);
+await page.locator('#total').fill('97.40');
+await page.locator('#total').dispatchEvent('input');
+const firstPrice=page.locator('#items tr.itemrow .f-price').first();
+await firstPrice.fill('24.99');
+await firstPrice.dispatchEvent('input');
+await page.waitForTimeout(150);
+const bad=await page.locator('#subtotalBar').evaluate(el=>({bad:el.classList.contains('sb-bad'), ok:el.classList.contains('sb-ok'), color:getComputedStyle(el).color, text:document.getElementById('sbCompare').textContent}));
+const badBtn=await page.locator('#saveBtn').evaluate(el=>({cls:el.className, text:el.textContent, bg:getComputedStyle(el).backgroundColor}));
+ok(bad.bad && !bad.ok && /金额未对齐/.test(bad.text), '金额不符时红字报错: '+JSON.stringify(bad));
+ok(/save-mismatch/.test(badBtn.cls) && !/save-pass/.test(badBtn.cls) && /仍要入库/.test(badBtn.text), '金额不符时入库按钮不亮绿: '+JSON.stringify(badBtn));
+await page.addStyleTag({ content: '.appbar,.tabbar,.savebar{position:static!important}' });
+await page.locator('#subtotalBar').scrollIntoViewIfNeeded();
+await page.screenshot({ path: '/workspace/mini-cost-plan/verify_review_mismatch_red.png', fullPage: true });
+await firstPrice.fill('14.99');
+await firstPrice.dispatchEvent('input');
+await page.locator('#subtotal').fill('89.96');
+await page.locator('#subtotal').dispatchEvent('input');
+await page.locator('#tax').fill('7.44');
+await page.locator('#tax').dispatchEvent('input');
+await page.waitForTimeout(200);
+const synced=await page.locator('#total').inputValue();
+ok(synced==='97.40', '修改小计或税后总计同步为小计+税: '+synced);
+const good=await page.locator('#subtotalBar').evaluate(el=>({ok:el.classList.contains('sb-ok'), text:document.getElementById('sbCompare').textContent}));
+const goodBtn=await page.locator('#saveBtn').evaluate(el=>({cls:el.className, text:el.textContent}));
+ok(good.ok && /核对通过/.test(good.text), '金额相符时绿色核对通过: '+JSON.stringify(good));
+ok(/save-pass/.test(goodBtn.cls) && /核对通过/.test(goodBtn.text), '金额相符时入库按钮绿色通过: '+JSON.stringify(goodBtn));
+await page.screenshot({ path: '/workspace/mini-cost-plan/verify_review_match_green.png', fullPage: true });
+}
+
 await browser.close();
 console.log(fail ? 'FAILED ' + fail : 'UI ALL PASS');
 process.exit(fail ? 1 : 0);

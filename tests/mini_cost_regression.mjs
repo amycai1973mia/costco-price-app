@@ -298,6 +298,36 @@ const catHtml = fs.readFileSync(path.join(root, 'docs/catalog.html'), 'utf8');
 ok('商品总库页有搜索、清空、复制和加入待购', catHtml.includes('catQuery') && catHtml.includes('catClear') && catHtml.includes('复制货号') && catHtml.includes('加入待购') && catHtml.includes('testWishAdd'));
 ok('首页有商品总库入口', fs.readFileSync(path.join(root, 'docs/index.html'), 'utf8').includes('quickCatalog'));
 ok('待购页有查商品总库入口', fs.readFileSync(path.join(root, 'docs/wishlist.html'), 'utf8').includes('goCatalog'));
+
+const langley = parseReceipt(`VOID
+Langley #259
+20499 64th AVE
+Langley, BC V2Y 1N5
+COSTCO WHOLESALE
+SELF-CHECKOUT
+P2 Member 111783845229
+366500 SOFTSOAP LS 14.99 GP
+1920495 KS DIAPER S6 46.99 GP
+2392786 PIZZA SINGLE 17.99
+0000397767 / 2392786 4.00-
+2392786 PIZZA SINGLE 17.99
+0000397767 / 2392786 4.00-
+SUBTOTAL 89.96
+TAX 7.44
+**** TOTAL 7.44
+AMOUNT: $97.40
+MasterCard 97.40
+TOTAL TAX 7.44
+Items Sold: 4`.split('\n').map(text=>({text,conf:0.9})));
+ok('12/24 Langley 黑底 TOTAL 漏认时总计按小计+税得到 97.40', langley.subtotal===89.96 && langley.tax===7.44 && Math.abs(langley.total-97.40)<0.001, JSON.stringify({subtotal:langley.subtotal,tax:langley.tax,total:langley.total}));
+const langleyCodes=(langley.items||[]).map(it=>String(it.item_code||''));
+ok('抬头门店号、街道号、会员号不当货号', !langleyCodes.includes('259') && !langleyCodes.includes('20499') && !langleyCodes.includes('111783845229'), langleyCodes.join(','));
+ok('Langley 商品货号仍保留', langleyCodes.includes('366500') && langleyCodes.includes('1920495') && langleyCodes.includes('2392786'), langleyCodes.join(','));
+const html3=fs.readFileSync(path.join(root,'docs/index.html'),'utf8');
+ok('金额不符时核对框用红字', html3.includes('sb-bad') && html3.includes('#dc2626'));
+ok('核对通过时入库按钮显示绿色通过文案', html3.includes('✓ 核对通过 · 确认入库'));
+ok('金额未对齐时入库按钮不亮绿', html3.includes('金额未对齐 · 仍要入库') && html3.includes('save-mismatch'));
+ok('修改小计或税时同步总计', html3.includes('syncTotalFromSubtotalTax'));
 console.log(rows.join('\n'));
 console.log(fail ? 'FAILED ' + fail : 'ALL PASS ' + rows.length);
 process.exit(fail ? 1 : 0);
