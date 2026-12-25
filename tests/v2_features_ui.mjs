@@ -127,7 +127,7 @@ try {
 
   // Check sample photo auto-seeded in IndexedDB
   const statsTxt = await page.locator('#photoMgmtStats').innerText();
-  ok(statsTxt.includes('1 张'), '测试模式自动内置 1 张本机 IndexedDB 示例原票照片: ' + statsTxt);
+  ok(/[1-9]\d* 张/.test(statsTxt), '测试模式自动内置本机 IndexedDB 示例原票照片: ' + statsTxt);
   ok((await page.locator('#photoPrivacyHint').innerText()).includes('仅存本机，不上传云端'), '展示「原图仅存本机，不上传云端」说明');
 
   // Test >90d cleanup (inject 1 old 120-day photo, verify cleanup deletes ONLY old photo)
@@ -139,7 +139,7 @@ try {
     const after = await MiniCostV2.photos.photoStats();
     return { before, deleted, after };
   });
-  ok(cleanResult.before.count === 2 && cleanResult.deleted === 1 && cleanResult.after.count === 1, '超 90 天旧照片一键清理只删旧图、保留近图');
+  ok(cleanResult.deleted === 1 && cleanResult.after.count === cleanResult.before.count - 1 && cleanResult.after.count >= 1, '超 90 天旧照片一键清理只删旧图、保留近图');
 
   // Item history search: fuzzy name search + exact code search + time pills
   await page.fill('#historySearchInput', '695035');
@@ -235,6 +235,46 @@ try {
   const catPizza = await adm.locator('#catTbody').innerText();
   ok(catPizza.includes('披萨'), '总项目表可按中文品名筛选披萨');
   await adm.close();
+
+
+  // Step 2: deadlines + sample photos on adjustment and return-rebuy cards
+  const s2 = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'zh-CN' });
+  attachErrors(s2, 'step2');
+  await s2.goto(base + 'index.html?test=1', { waitUntil: 'networkidle' });
+  await s2.waitForTimeout(1200);
+  const adjText = await s2.locator('#adjTodo').innerText();
+  ok(/截止 \d{4}-\d{2}-\d{2}/.test(adjText), '30 天调价卡片显示截止日期: ' + adjText.replace(/\s+/g,' ').slice(0, 220));
+  const rebuyText = await s2.locator('#rebuyList').innerText();
+  ok(/截止 \d{4}-\d{2}-\d{2}/.test(rebuyText), '31–90 天退货重买卡片显示截止日期: ' + rebuyText.replace(/\s+/g,' ').slice(0, 220));
+  ok((await s2.locator('#adjTodo [data-view-photo]').count()) > 0, '30 天调价卡片有查看原票照片按钮');
+  ok((await s2.locator('#rebuyList [data-view-photo]').count()) > 0, '31–90 天退货重买卡片有查看原票照片按钮');
+
+  async function openPhoto(sel) {
+    await s2.locator(sel).first().click();
+    await s2.waitForTimeout(400);
+    const visible = await s2.locator('#photoViewerModal').isVisible();
+    const nw = await s2.locator('#pvImg').evaluate(img => img.naturalWidth || 0);
+    const toast = await s2.locator('body').innerText();
+    const missing = toast.includes('此小票未保存原图');
+    await s2.locator('#pvClose').click().catch(() => {});
+    await s2.waitForTimeout(150);
+    return { visible, nw, missing };
+  }
+  const p1 = await openPhoto('#adjTodo [data-view-photo]');
+  ok(p1.visible && p1.nw > 0 && !p1.missing, '30 天卡片原票照片弹窗有图 naturalWidth=' + p1.nw);
+  const p2 = await openPhoto('#rebuyList [data-view-photo]');
+  ok(p2.visible && p2.nw > 0 && !p2.missing, '31–90 天卡片原票照片弹窗有图 naturalWidth=' + p2.nw);
+  await s2.close();
+
+  const adm2 = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: 'zh-CN' });
+  attachErrors(adm2, 'admin-diaper');
+  await adm2.goto(base + 'admin.html?test=1', { waitUntil: 'networkidle' });
+  await adm2.click('.navtab[data-tab="catalog"]');
+  await adm2.fill('#catSearch', '尿布');
+  await adm2.waitForTimeout(300);
+  const diaperAdmin = await adm2.locator('#catTbody').innerText();
+  ok(diaperAdmin.includes('KS DIAPER') && diaperAdmin.includes('纸尿裤'), '后台总项目表搜「尿布」命中 KS DIAPER S6: ' + diaperAdmin.replace(/\s+/g,' ').slice(0, 180));
+  await adm2.close();
 
   ok(errors.length === 0, '全程零 JS 控制台与页面报错' + (errors.length ? ': ' + errors.join(' | ') : ''));
   console.log('SUMMARY:', pass + '/' + (pass + fail), 'passed,', fail, 'failed');
