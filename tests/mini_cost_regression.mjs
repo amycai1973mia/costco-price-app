@@ -201,6 +201,63 @@ AI.clearConfig();
 ok('AI 清空后回到未配置', AI.status() === '未配置' && AI.getConfig().apiKey === '' && AI.getConfig().endpoint === '');
 const notReady = await AI.parseReceiptImage(null);
 ok('AI 未配置时 parse 返回预留提示', notReady && notReady.ok === false && notReady.message === 'AI 模块已预留，配置 API 后即可使用');
+
+function parseLines(arr){ return parseReceipt(arr.map(t=>({text:t,conf:0.9}))); }
+function prodOf(r){ return (r.items||[]).filter(i=>!i.is_discount); }
+{
+  const r=parseLines(['1774179 DWNY LT OCN 24.99','-4.00','2446056 SCOTTIES 27.99','- 4.00','31097 PORK LOIN 23.72','4.00-','326031 CHICKEN STRP 16.99','5.00-GP','15071 KS COFFEE 29.99','-$3.50']);
+  const ps=prodOf(r);
+  ok('负数 -4.00 第一轮归为折扣并挂上一件', ps.length===5 && Math.abs(Number(ps[0].discount))===4, 'n='+ps.length+' d='+ps[0].discount);
+  ok('负数 - 4.00 归为折扣', Math.abs(Number(ps[1].discount))===4, String(ps[1].discount));
+  ok('负数 4.00- 归为折扣', Math.abs(Number(ps[2].discount))===4, String(ps[2].discount));
+  ok('负数 5.00-GP 归为折扣', Math.abs(Number(ps[3].discount))===5, String(ps[3].discount));
+  ok('负数 -$3.50 归为折扣', Math.abs(Number(ps[4].discount))===3.5, String(ps[4].discount));
+  ok('负数折扣不当商品', ps.every(p=>p.item_name!=='折扣'));
+}
+{
+  const r=parseLines(['1774179 DWNY LT OCN 24.99','O0@39#2?9 5.00-GP','2446056 SCOTTIES 27.99','x!#? -4.00','31097 PORK LOIN 23.72','??a9/1774179 5.00-','TOTAL DISCOUNT(S) 14.00']);
+  const ps=prodOf(r);
+  ok('乱码前缀折扣不报错且 3 件商品', ps.length===3, 'n='+ps.length);
+  ok('乱码前缀 5.00 挂到 Downy', Math.abs(Number(ps[0].discount))===5, String(ps[0].discount));
+  ok('乱码前缀 -4.00 挂到 Scotties', Math.abs(Number(ps[1].discount))===4, String(ps[1].discount));
+  ok('乱码前缀保留 /1774179 并挂 5.00', Math.abs(Number(ps[2].discount))===5 && String(ps[2].discount_for||((ps[2].discounts||[])[0]||{}).ref||'')==='1774179', JSON.stringify({d:ps[2].discount,for:ps[2].discount_for,ds:ps[2].discounts}));
+  ok('乱码折扣金额参与 TOTAL DISCOUNT(S) 14.00', Math.abs(Number(r.discounts_sum)-14)<0.001 && Number(r.total_discount)===14 && !r.discount_mismatch, 'sum='+r.discounts_sum+' td='+r.total_discount);
+  const codes=(ps.flatMap(p=>p.discounts||[])).map(d=>d.code);
+  ok('乱码前缀不作为折扣码保存', codes.every(c=>!c || /^\d+$/.test(String(c))), codes.join(','));
+}
+
+MC.masterCatalog && null;
+const cat = MC.masterCatalog;
+ok('masterCatalog 接口齐全', cat && ['lookup','enrichItems','upsertFromReceipt','lookupCloud'].every(k=>typeof cat[k]==='function'));
+const byCode = cat.lookup({ item_code: '1774179' });
+ok('总项目表按货号命中 DWNY LT OCN', byCode && byCode.name === 'DWNY LT OCN' && byCode.catalog_match === 'local', JSON.stringify(byCode));
+cat.upsertFromReceipt({ items: [{ item_code: '888001', barcode: '012345678905', item_name: 'BARCODE ITEM' }] });
+const byBar = cat.lookup({ barcode: '012345678905' });
+ok('总项目表按条形码命中', byBar && byBar.name === 'BARCODE ITEM' && byBar.item_code === '888001', JSON.stringify(byBar));
+const enriched = cat.enrichItems([
+  { item_code: '1774179', item_name: '??' },
+  { item_code: '2392786', item_name: '' },
+  { item_code: '669', item_name: '5 DOZ EGGS' }
+]);
+ok('残缺品名按本地表补全并保留 OCR 名', enriched[0].item_name === 'DWNY LT OCN' && enriched[0].ocr_name === '??' && enriched[0].catalog_match === 'local', JSON.stringify(enriched[0]));
+ok('缺失品名按本地表补全', enriched[1].item_name === 'PIZZA SINGLE' && enriched[1].catalog_match === 'local', JSON.stringify(enriched[1]));
+ok('完整品名不被改掉', enriched[2].item_name === '5 DOZ EGGS');
+const cloud = await cat.lookupCloud({ item_code: '1774179' });
+ok('lookupCloud 默认不读云端', cloud === null);
+
+// 测试模式写入测试键，不污染正式键
+MC.setTestMode(false);
+ctx.localStorage.removeItem('mini_cost_master_catalog');
+ctx.localStorage.removeItem('mini_cost_test_master_catalog');
+cat.upsertFromReceipt({ items: [{ item_code: '777001', item_name: 'FORMAL LEARN' }] });
+MC.setTestMode(true);
+cat.upsertFromReceipt({ items: [{ item_code: '777002', item_name: 'TEST LEARN' }] });
+const formal = ctx.localStorage.getItem('mini_cost_master_catalog') || '';
+const testCat = ctx.localStorage.getItem('mini_cost_test_master_catalog') || '';
+ok('正式入库学习写入正式本地表', formal.includes('FORMAL LEARN') && !formal.includes('TEST LEARN'));
+ok('测试模式学习只写测试本地键', testCat.includes('TEST LEARN') && !testCat.includes('FORMAL LEARN'));
+MC.setTestMode(false);
+ok('正式模式仍能按货号查到学习结果', (cat.lookup({ item_code: '777001' }) || {}).name === 'FORMAL LEARN');
 console.log(rows.join('\n'));
 console.log(fail ? 'FAILED ' + fail : 'ALL PASS ' + rows.length);
 process.exit(fail ? 1 : 0);
