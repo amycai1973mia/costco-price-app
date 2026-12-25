@@ -258,6 +258,28 @@ ok('正式入库学习写入正式本地表', formal.includes('FORMAL LEARN') &&
 ok('测试模式学习只写测试本地键', testCat.includes('TEST LEARN') && !testCat.includes('FORMAL LEARN'));
 MC.setTestMode(false);
 ok('正式模式仍能按货号查到学习结果', (cat.lookup({ item_code: '777001' }) || {}).name === 'FORMAL LEARN');
+
+vm.runInContext(fs.readFileSync(path.join(root, 'docs/costco-catalog.js'), 'utf8'), ctx);
+ok('本地总代码库已加载', Array.isArray(ctx.window.COSTCO_CATALOG) && ctx.window.COSTCO_CATALOG.length >= 150, 'n=' + ((ctx.window.COSTCO_CATALOG||[]).length));
+ok('总代码库条数', (ctx.window.COSTCO_CATALOG||[]).length >= 150, String((ctx.window.COSTCO_CATALOG||[]).length));
+const catCodes = new Set((ctx.window.COSTCO_CATALOG||[]).map(r => String(r.item_code)));
+ok('总代码库含真实小票货号 2392786 和 1774179', catCodes.has('2392786') && catCodes.has('1774179'));
+ok('总代码库货号都是数字', (ctx.window.COSTCO_CATALOG||[]).every(r => /^\d{2,8}$/.test(String(r.item_code)) && String(r.name||'').trim()));
+
+const emptyName = MC.masterCatalog.enrichItems([{ item_code: '2392786', item_name: '', price: 18.99 }]);
+ok('名称为空时按货号补全标准名称', emptyName[0].item_name === 'PIZZA SINGLE' && emptyName[0].catalog_match === 'local', JSON.stringify(emptyName[0]));
+const garbled = MC.masterCatalog.enrichItems([{ item_code: '1774179', item_name: '???', price: 24.99 }]);
+ok('名称乱码时按货号补全且保留原文', garbled[0].item_name === 'DWNY LT OCN' && garbled[0].ocr_name === '???', JSON.stringify(garbled[0]));
+const unknown = MC.masterCatalog.enrichItems([{ item_code: '000', item_name: '', price: 1 }]);
+ok('未知货号且名称为空不报错', unknown.length === 1 && unknown[0].item_name === '');
+const salesByCode = MC.classifyItem({ id: 'n1', store_code: '548', purchase_date: '2026-12-04', invoice_number: '1' }, { item_code: '2392786', item_name: '', price: 18.99 }, MC.testSales(), '2026-12-24');
+ok('名称为空时调价仍按货号匹配', salesByCode.kind === 'adjustment' && Math.abs(salesByCode.refund - 5) < 0.001, JSON.stringify(salesByCode));
+const nameOnly = MC.classifyItem({ id: 'n2', store_code: '548', purchase_date: '2026-12-04', invoice_number: '1' }, { item_code: '', item_name: 'PIZZA SINGLE', price: 18.99 }, MC.testSales(), '2026-12-24');
+ok('只有名称没有货号不按名称匹配调价', nameOnly.matched === false && nameOnly.kind === 'none', JSON.stringify(nameOnly));
+const html = fs.readFileSync(path.join(root, 'docs/index.html'), 'utf8');
+ok('核对页提示重点核对货号', html.includes('请重点核对货号 / 项目号码'));
+ok('折扣行可以单独删除', html.includes("d.querySelector('.rowdelbtn').addEventListener('click',()=>{ d.remove(); refreshCountAfterRowEdit(); })"));
+ok('修改货号会查本地总表', html.includes("codeEl.addEventListener('input',()=>applyCatalogToRow(tr))"));
 console.log(rows.join('\n'));
 console.log(fail ? 'FAILED ' + fail : 'ALL PASS ' + rows.length);
 process.exit(fail ? 1 : 0);

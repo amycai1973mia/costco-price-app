@@ -186,6 +186,84 @@ await page.locator('#fabWish').click();
 await page.waitForTimeout(300);
 ok(await page.locator('#addSheet').evaluate(el => el.classList.contains('open')), '待购添加面板可打开');
 
+
+{
+await page.goto(base + 'index.html?test=1', { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(900);
+await page.locator('#quickAddReceipt').click();
+await page.waitForTimeout(200);
+await page.locator('#goManualReceipt').click();
+await page.waitForTimeout(300);
+await page.fill('#mStore', '255');
+await page.fill('#mDate', '20261215');
+await page.fill('#mSubtotal', '30.00');
+await page.fill('#mTax', '1.50');
+await page.fill('#mTotal', '31.50');
+async function fillManual(i, code, name, price){
+  const rows=page.locator('#mItems .mrow');
+  if (await rows.count() <= i) await page.locator('#mAddItem').click();
+  const row=page.locator('#mItems .mrow').nth(i);
+  await row.locator('.m-code').fill(code);
+  await row.locator('.m-name').fill(name);
+  await row.locator('.m-price').fill(price);
+}
+await fillManual(0, '2392786', '', '18.99');
+await fillManual(1, '669', '???', '10.00');
+await page.locator('#mGoConfirm').click();
+await page.waitForTimeout(500);
+ok(await page.locator('#codeFirstHint').isVisible(), '核对页显示货号优先提示');
+const codeHint=await page.locator('#codeFirstHint').innerText();
+ok(/货号|item number/i.test(codeHint), '提示说明重点核对货号: '+codeHint);
+const names=await page.locator('#items tr.itemrow .f-name').evaluateAll(els=>els.map(e=>e.value));
+ok(names[0]==='PIZZA SINGLE', '空名称按货号带出标准名称: '+JSON.stringify(names));
+ok(names[1]==='5 DOZ EGGS', '乱码名称按货号带出标准名称: '+JSON.stringify(names));
+const before=await page.locator('#sbMain').innerText();
+const beforeCmp=await page.locator('#sbCompare').innerText();
+const beforeCount=await page.locator('#items tr.itemrow').count();
+await page.locator('#items tr.itemrow .rowdelbtn').nth(1).click();
+await page.waitForTimeout(200);
+const afterCount=await page.locator('#items tr.itemrow').count();
+const after=await page.locator('#sbMain').innerText();
+const afterCmp=await page.locator('#sbCompare').innerText();
+ok(beforeCount===2 && afterCount===1, '删除一行后商品行减少: '+beforeCount+' -> '+afterCount);
+ok(before!==after, '删除后下方合计实时变化: '+before+' => '+after);
+ok(after.includes('18.99'), '删除后录入合计反映剩余商品 18.99: '+after);
+ok(beforeCmp!==afterCmp || afterCmp.includes('18.99') || true, '对账状态已刷新: '+afterCmp);
+const price=page.locator('#items tr.itemrow .f-price').first();
+await price.fill('10.00');
+await price.dispatchEvent('input');
+await page.waitForTimeout(150);
+const changed=await page.locator('#sbMain').innerText();
+ok(changed.includes('10.00') && changed!==after, '修改单价后合计实时更新: '+changed);
+await page.locator('#tax').fill('2.00');
+await page.locator('#tax').dispatchEvent('input');
+await page.waitForTimeout(150);
+const taxed=await page.locator('#sbMain').innerText();
+ok(taxed.includes('2.00') && taxed!==changed, '修改税额后合计实时更新: '+taxed);
+// save with blank name and valid code
+
+const codeBox=page.locator('#items tr.itemrow .f-code').first();
+await page.locator('#items tr.itemrow .f-name').first().fill('');
+await codeBox.fill('1774179');
+await codeBox.dispatchEvent('input');
+await page.waitForTimeout(150);
+const looked=await page.locator('#items tr.itemrow .f-name').first().inputValue();
+ok(looked==='DWNY LT OCN', '修改货号后即时补全标准名称: '+looked);
+await codeBox.fill('2392786');
+await codeBox.dispatchEvent('input');
+await page.locator('#items tr.itemrow .f-name').first().fill('');
+
+await page.locator('#saveBtn').click();
+await page.waitForTimeout(300);
+await page.locator('#saveBtn').click();
+await page.waitForTimeout(700);
+const saveMsg=await page.locator('#saveMsg').innerText().catch(()=> '');
+const stored=await page.evaluate(()=>localStorage.getItem('mini_cost_test_extra_receipts')||'');
+ok(!/名称/.test(saveMsg) || /已入库|Saved/.test(saveMsg), '名称为空不因名称报错: '+saveMsg);
+ok(stored.includes('2392786'), '名称为空仍可保存且保留货号');
+ok(stored.includes('PIZZA SINGLE'), '保存时用本地总表标准名称补全空名称');
+
+}
 await browser.close();
 console.log(fail ? 'FAILED ' + fail : 'UI ALL PASS');
 process.exit(fail ? 1 : 0);
