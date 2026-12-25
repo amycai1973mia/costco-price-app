@@ -176,6 +176,66 @@ try {
   const frontOverflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 2);
   ok(!frontOverflow, '前台手机竖屏 390px 无横向溢出');
 
+
+  // Step 1: logged-out normal entry must not block receipts search
+  const guest = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'zh-CN' });
+  attachErrors(guest, 'guest');
+  await guest.goto(base + 'index.html', { waitUntil: 'domcontentloaded' });
+  await guest.waitForTimeout(2500);
+  const overlay = guest.locator('#cloudLogin');
+  const overlayCount = await overlay.count();
+  let blocks = false;
+  if (overlayCount) {
+    const pos = await overlay.evaluate(el => getComputedStyle(el).position);
+    blocks = pos === 'fixed';
+  }
+  ok(!blocks, '普通入口未登录不出现全屏登录遮罩');
+  const receiptTab = guest.locator('#tabbar a.tab').filter({ hasText: /小票|Receipts/ });
+  ok(await receiptTab.count() >= 1, '底部有小票 Tab');
+  await receiptTab.first().click();
+  await guest.waitForTimeout(500);
+  ok(await guest.locator('#historySearchInput').isVisible(), '未登录点进小票页能看到顶部搜索框');
+  const pills = await guest.locator('#historyRangePills .v2-pill').count();
+  ok(pills === 4, '时间筛选 4 个按钮可见: ' + pills);
+  await guest.fill('#historySearchInput', '披萨');
+  await guest.waitForTimeout(300);
+  ok(await guest.locator('#historySearchInput').inputValue() === '披萨', '未登录可操作搜索框');
+  await guest.close();
+
+  // Chinese fuzzy history search in test mode
+  const zh = await browser.newPage({ viewport: { width: 390, height: 844 }, locale: 'zh-CN' });
+  attachErrors(zh, 'zhsearch');
+  await zh.goto(base + 'index.html?test=1&view=receipts', { waitUntil: 'networkidle' });
+  await zh.waitForTimeout(800);
+  async function searchText(q) {
+    await zh.fill('#historySearchInput', q);
+    await zh.waitForTimeout(350);
+    return await zh.locator('#historyResultCard').innerText();
+  }
+  const pizza = await searchText('披萨');
+  ok(pizza.includes('PIZZA SINGLE'), '搜「披萨」命中 PIZZA SINGLE: ' + pizza.replace(/\s+/g,' ').slice(0, 160));
+  const diaper = await searchText('尿布');
+  ok(diaper.includes('DIAPER'), '搜「尿布」命中 KS DIAPER: ' + diaper.replace(/\s+/g,' ').slice(0, 160));
+  const coffee = await searchText('咖啡');
+  ok(coffee.includes('COFFEE'), '搜「咖啡」命中 KS COFFEE: ' + coffee.replace(/\s+/g,' ').slice(0, 160));
+  const milk = await searchText('牛奶');
+  ok(milk.includes('HOMO') || milk.includes('MILK') || milk.includes('牛奶'), '搜「牛奶」能命中牛奶记录: ' + milk.replace(/\s+/g,' ').slice(0, 160));
+  await zh.close();
+
+  const adm = await browser.newPage({ viewport: { width: 1280, height: 800 }, locale: 'zh-CN' });
+  attachErrors(adm, 'adminzh');
+  await adm.goto(base + 'admin.html?test=1', { waitUntil: 'networkidle' });
+  await adm.click('.navtab[data-tab="catalog"]');
+  await adm.waitForTimeout(400);
+  const zhCells = await adm.locator('#catTbody tr td:nth-child(4)').allInnerTexts();
+  const filledZh = zhCells.filter(x => x.trim() && x.trim() !== '—');
+  ok(filledZh.length > 0, '总项目表标准中文品名列不再全为 —（本页有中文 ' + filledZh.length + '/' + zhCells.length + '）');
+  await adm.fill('#catSearch', '披萨');
+  await adm.waitForTimeout(300);
+  const catPizza = await adm.locator('#catTbody').innerText();
+  ok(catPizza.includes('披萨'), '总项目表可按中文品名筛选披萨');
+  await adm.close();
+
   ok(errors.length === 0, '全程零 JS 控制台与页面报错' + (errors.length ? ': ' + errors.join(' | ') : ''));
   console.log('SUMMARY:', pass + '/' + (pass + fail), 'passed,', fail, 'failed');
   if (fail > 0) process.exitCode = 1;
