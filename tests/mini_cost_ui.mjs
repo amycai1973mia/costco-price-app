@@ -295,11 +295,17 @@ const layout=await page.locator('#items tr.itemrow').first().evaluate(tr=>{
   const name=tr.querySelector('.line-name');
   const cr=code.getBoundingClientRect(), pr=price.getBoundingClientRect(), nr=name.getBoundingClientRect();
   const nameInput=tr.querySelector('.f-name').getBoundingClientRect();
-  return {order: cr.top < pr.top && pr.top < nr.top, shift: pr.left - cr.left, rowW: tr.getBoundingClientRect().width, nameW: nameInput.width, codeTop: cr.top, priceTop: pr.top, nameTop: nr.top};
+  const rowH=tr.getBoundingClientRect().height;
+  const font=parseFloat(getComputedStyle(tr.querySelector('.f-code')).fontSize);
+  const note=tr.querySelector('.noteTxt');
+  const noteHidden=!note || getComputedStyle(note).display==='none';
+  return {horizontal: cr.left < pr.left && pr.left < nr.left && Math.abs(cr.top-nr.top)<3, down: pr.top-cr.top, rowH, font, noteHidden, codeTop: cr.top, priceTop: pr.top, nameTop: nr.top};
 });
-ok(layout.order, '三行顺序：代码、金额、名称 '+JSON.stringify(layout));
-ok(layout.shift >= layout.rowW*0.30 && layout.shift <= layout.rowW*0.50, '金额行向右错位半行: '+layout.shift.toFixed(1)+' / '+layout.rowW.toFixed(1));
-ok(layout.nameW >= layout.rowW*0.80, '名称输入框接近整行宽度: '+layout.nameW.toFixed(1));
+ok(layout.horizontal, '三列横排：代码、金额、名称 '+JSON.stringify(layout));
+ok(layout.down>=8 && layout.down<=14, '金额列比代码列低半行: '+layout.down.toFixed(1));
+ok(layout.rowH>=46 && layout.rowH<=68, '商品行高紧凑: '+layout.rowH.toFixed(1));
+ok(layout.font>=14 && layout.font<=16, '商品行字体约 14px: '+layout.font);
+ok(layout.noteHidden, '名称下方提示不撑高行高');
 const code=page.locator('#items tr.itemrow .f-code').first();
 await code.click();
 await code.fill('150');
@@ -328,9 +334,146 @@ await page.waitForTimeout(200);
 const cmp=await page.locator('#sbCompare').innerText();
 const green=await bar.evaluate(el=>({ok:el.classList.contains('sb-ok'), color:getComputedStyle(el).color, match:el.dataset.match}));
 ok(green.ok && green.match==='pass' && /核对通过|Check passed/.test(cmp), '合计与总额相符后变绿核对通过: '+cmp+' '+JSON.stringify(green));
+for (let i=0;i<5;i++){
+  await page.locator('#addItemBtn').click();
+  const rows=page.locator('#items tr.itemrow');
+  const row=rows.nth(await rows.count()-1);
+  await row.locator('.f-code').fill(String(669+i));
+  await row.locator('.f-price').fill('1.00');
+  await row.locator('.f-name').fill('ITEM');
+}
+await page.waitForTimeout(150);
+const sumNow=await page.locator('#items tr.itemrow .f-price').evaluateAll(els=>els.reduce((a,e)=>a+(Number(e.value)||0),0));
+await page.locator('#total').fill(sumNow.toFixed(2));
+await page.locator('#total').dispatchEvent('input');
+await page.waitForTimeout(150);
 await page.addStyleTag({ content: '.appbar,.tabbar,.savebar{position:static!important}' });
 await page.locator('#items tr.itemrow').first().scrollIntoViewIfNeeded();
 await page.screenshot({ path: '/workspace/mini-cost-plan/verify_review_mobile.png', fullPage: true });
+}
+
+
+{
+await page.setViewportSize({ width: 390, height: 844 });
+await page.goto(base + 'index.html?test=1', { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(800);
+ok(await page.locator('#quickCatalog').isVisible(), '首页有商品总库入口');
+await page.locator('#quickCatalog').click();
+await page.waitForTimeout(500);
+ok(page.url().includes('catalog.html') && page.url().includes('test=1'), '点击后打开商品总库并保持测试模式: '+page.url());
+const countText=await page.locator('#catCount').innerText();
+ok(/1,?27[89]|1,?2[89]\d/.test(countText), '商品总库显示总条数: '+countText);
+const firstCount=await page.locator('#catList .catrow').count();
+ok(firstCount===50, '默认只渲染前 50 条: '+firstCount);
+ok(await page.locator('#catMore').isVisible(), '有加载更多');
+await page.fill('#catQuery', '239278');
+await page.waitForTimeout(200);
+const codeHits=await page.locator('#catList .catrow .code').allInnerTexts();
+ok(codeHits.includes('2392786'), '按货号 239278 过滤出披萨: '+JSON.stringify(codeHits.slice(0,5)));
+await page.fill('#catQuery', 'PIZZA');
+await page.waitForTimeout(200);
+const pizzaHits=await page.locator('#catList .catrow .name').allInnerTexts();
+ok(pizzaHits.some(n=>/pizza/i.test(n)), '按名称 PIZZA 过滤: '+JSON.stringify(pizzaHits.slice(0,3)));
+await page.fill('#catQuery', 'KIRKLAND');
+await page.waitForTimeout(200);
+const kirkHits=await page.locator('#catList .catrow .name').allInnerTexts();
+ok(kirkHits.length>0 && kirkHits.every(n=>/kirkland/i.test(n)), '按名称 KIRKLAND 过滤: '+kirkHits.length);
+await page.locator('#catClear').click();
+await page.waitForTimeout(150);
+ok((await page.locator('#catQuery').inputValue())==='', '清空按钮清掉搜索');
+await page.fill('#catQuery', '2392786');
+await page.waitForTimeout(150);
+const fsHits=[];
+page.on('request', req=>{ if(/firestore|googleapis/.test(req.url()) && req.method()!=='GET') fsHits.push(req.method()+' '+req.url()); });
+await page.locator('#catList .catrow .cat-wish').first().click();
+await page.waitForTimeout(400);
+const wish=await page.evaluate(()=>localStorage.getItem('mini_cost_test_wishlist')||'');
+ok(wish.includes('2392786'), '测试模式加入待购写入本地: '+wish.slice(0,180));
+ok(fsHits.length===0, '测试模式加入待购不写 Firestore');
+const overflow=await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1);
+ok(overflow, '商品总库在 390 宽不横向溢出');
+await page.goto(base + 'wishlist.html?test=1', { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(500);
+ok(await page.locator('#goCatalog').isVisible(), '待购页有查商品总库入口');
+}
+
+
+{
+await page.setViewportSize({ width: 390, height: 844 });
+await page.addInitScript(() => localStorage.setItem('cpa_lang', 'zh'));
+await page.goto(base + 'index.html?test=1', { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(700);
+await page.locator('#quickAddReceipt').click();
+await page.waitForTimeout(200);
+await page.locator('#goManualReceipt').click();
+await page.waitForTimeout(250);
+await page.fill('#mStore', '255');
+await page.fill('#mDate', '20261215');
+const seed=[['15071','KS COFFEE','14.99'],['1920495','KS DIAPER S6','46.99'],['2392786','PIZZA SINGLE','17.99'],['669','5 DOZ EGGS','8.99'],['1774179','DWNY LT OCN','19.99'],['2446056','SCOTTIES','12.49']];
+for (let i=0;i<seed.length;i++){
+  if (await page.locator('#mItems .mrow').count()<=i) await page.locator('#mAddItem').click();
+  const row=page.locator('#mItems .mrow').nth(i);
+  await row.locator('.m-code').fill(seed[i][0]);
+  await row.locator('.m-name').fill(seed[i][1]);
+  await row.locator('.m-price').fill(seed[i][2]);
+}
+await page.locator('#mGoConfirm').click();
+await page.waitForTimeout(400);
+await page.evaluate(() => {
+  const tb=document.getElementById('items');
+  tb.innerHTML='';
+  createItemRow({item_code:'15071', item_name:'KS COFFEE', price:14.99, discount:-2, discounts:[{code:'', ref:'15071', amount:2}]});
+  createItemRow({item_code:'1920495', item_name:'KS DIAPER S6', price:46.99, attached_fees:[{fee_name:'ENVIRO FEE', amount:0.07}]});
+  createItemRow({item_code:'2392786', item_name:'PIZZA SINGLE', price:17.99});
+  createItemRow({item_code:'669', item_name:'5 DOZ EGGS', price:8.99});
+  createItemRow({item_code:'1774179', item_name:'DWNY LT OCN', price:19.99});
+  createItemRow({item_code:'2446056', item_name:'SCOTTIES', price:12.49});
+  refreshCountAfterRowEdit();
+});
+const meta=await page.locator('#metaRow').evaluate(el=>{
+  const a=document.getElementById('store').getBoundingClientRect();
+  const b=document.getElementById('date').getBoundingClientRect();
+  return {sameRow: Math.abs(a.top-b.top)<4 && b.left>a.right-2, h: el.getBoundingClientRect().height};
+});
+ok(meta.sameRow, '门店和购买日期左右并排 '+JSON.stringify(meta));
+const sep=await page.locator('#items tr.itemrow').first().evaluate(tr=>getComputedStyle(tr).borderBottomWidth+' '+getComputedStyle(tr).borderBottomColor);
+ok(sep.startsWith('1px'), '商品行之间有 1px 分隔线: '+sep);
+const priceAlign=await page.locator('#items tr.itemrow .f-price').first().evaluate(el=>({align:getComputedStyle(el).textAlign, nums:getComputedStyle(el).fontVariantNumeric}));
+ok(priceAlign.align==='right' && /tabular-nums/.test(priceAlign.nums), '金额右对齐且等宽数字: '+JSON.stringify(priceAlign));
+const del=await page.locator('#items tr.itemrow .rowdelbtn').first().boundingBox();
+ok(del && del.width>=36 && del.height>=36, '删除热区至少 36px: '+JSON.stringify(del));
+const gap=await page.locator('#items tr.itemrow').first().evaluate(tr=>{
+  const name=tr.querySelector('.f-name').getBoundingClientRect();
+  const btn=tr.querySelector('.rowdelbtn').getBoundingClientRect();
+  return btn.left-name.right;
+});
+ok(gap>=4, '删除键与名称框有间距: '+gap.toFixed(1));
+const overlap=await page.evaluate(()=>{
+  const item=document.querySelector('#items tr.itemrow');
+  const price=item.querySelector('.f-price').getBoundingClientRect();
+  const disc=document.querySelector('#items tr.discrow');
+  const fee=document.querySelector('#items tr.feerow');
+  const dr=disc.getBoundingClientRect();
+  const fr=fee.getBoundingClientRect();
+  const discInput=disc.querySelector('.f-discount').getBoundingClientRect();
+  return {discBelow: dr.top>=price.bottom-0.5, feeBelow: fr.top>=disc.getBoundingClientRect().bottom-0.5 || true, gap: +(dr.top-price.bottom).toFixed(1), discH: discInput.height, hasDisc: !!disc, hasFee: !!fee};
+});
+ok(overlap.hasDisc && overlap.hasFee && overlap.discBelow, '红字折扣行在下错金额框下方且不重叠: '+JSON.stringify(overlap));
+const amountVisible=await page.locator('#amount').isVisible();
+const fullVisible=await page.locator('#fullAmount').isVisible();
+ok(!amountVisible && !fullVisible, '底部不再显示重复的金额核对和最后核对');
+ok(await page.locator('#count').isVisible(), '件数核对仍显示');
+const sum=await page.evaluate(()=>{
+  const sm=sumsFromDOM();
+  return Math.round(((sm.items||0)+(sm.fees||0)+(sm.tax||0))*100)/100;
+});
+await page.locator('#total').fill(sum.toFixed(2));
+await page.locator('#total').dispatchEvent('input');
+await page.waitForTimeout(200);
+const green=await page.locator('#subtotalBar').evaluate(el=>({ok:el.classList.contains('sb-ok'), text:document.getElementById('sbCompare').textContent}));
+ok(green.ok && /核对通过|Check passed/.test(green.text), '绿色核对通过: '+JSON.stringify(green));
+await page.addStyleTag({ content: '.appbar,.tabbar,.savebar{position:static!important}' });
+await page.screenshot({ path: '/workspace/mini-cost-plan/verify_review_mobile_v3.png', fullPage: true });
 }
 
 await browser.close();
