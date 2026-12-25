@@ -91,7 +91,7 @@ button.addhist{all:unset;box-sizing:border-box;color:#0a7a42;font-weight:700;fon
 const $=id=>document.getElementById(id);
 const T=(k,v)=>I18N.T(k,v);
 function esc(s){ return Shell.esc(s); }
-const SRC={manual:'手工录入',history:'从买过的记录添加',photo:'拍价签'};
+const SRC={manual:'手工录入',history:'从买过的记录添加',photo:'拍价签',catalog:'商品总库'};
 let curView='home';
 function show(view){ ['home','manual','confirm','history','item'].forEach(v=>$('view-'+v).style.display=(v===view?'block':'none')); curView=view; document.body.classList.toggle('notabs',view==='confirm'); window.scrollTo(0,0); if(view==='home') renderQuery(); }
 function msg(t){ Shell.toast(t); }
@@ -109,12 +109,13 @@ function localNowISO(){ const d=new Date(); const p=n=>String(n).padStart(2,'0')
 function priceNum(r){ const v=parseFloat(r.price); return isNaN(v)?null:v; }
 function catalogPrice(r){
   const hit=(window.MiniCost&&MiniCost.masterCatalog&&r&&r.item_code)?MiniCost.masterCatalog.lookup({item_code:r.item_code}):null;
+  const saleTo=String((r&&r.saleTo)||(hit&&hit.saleTo)||'');
   const num=v=>{ const n=Number(v); return Number.isFinite(n)&&n>0?n:null; };
   const stored=priceNum(r);
   const regular=num(r&&r.regularPrice) || num(hit&&hit.regularPrice) || stored;
   const sale=num(r&&r.salePrice) || num(hit&&hit.salePrice);
   const disc=num(r&&r.discountAmount) || num(hit&&hit.discountAmount);
-  return {regular, sale, disc, stored};
+  return {regular, sale, disc, stored, saleTo};
 }
 function priceBits(r){
   const p=catalogPrice(r);
@@ -174,7 +175,7 @@ function priceDetailHtml(r){
   else if(p.sale==null) h+=kv('当前价格','—');
   if(p.sale!=null && (p.regular==null || p.sale<p.regular)){
     h+=kv('折后价','$'+p.sale.toFixed(2)+(p.disc!=null?' · '+T('立减 {p}',{p:'$'+p.disc.toFixed(2)}):''),'salehit');
-    h+='<div class="salehint">'+esc(T('正在打折，值得买'))+'</div>';
+    const today=new Date(); const ymd=today.getFullYear()+'-'+String(today.getMonth()+1).padStart(2,'0')+'-'+String(today.getDate()).padStart(2,'0'); const live=!!(p.saleTo && p.saleTo>=ymd); h+='<div class="salehint">'+esc(live?T('正在打折，值得买'):T('近期有折扣记录，以门店现场为准'))+'</div>';
   }
   return h;
 }

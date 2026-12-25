@@ -287,7 +287,7 @@ ok('候选优先货号前缀匹配', sug[0] && String(sug[0].item_code).indexOf(
 const html2 = fs.readFileSync(path.join(root, 'docs/index.html'), 'utf8');
 ok('商品行保持横排三列：代码、金额、名称', html2.includes('item-grid') && html2.includes('line-code') && html2.includes('line-price') && html2.includes('line-name'));
 ok('金额列向下错位半行', html2.includes('.line-price{margin-left:0;margin-top:11px'));
-ok('对账相符时显示绿色核对通过', html2.includes('✓ 与小票总额相符，核对通过') && html2.includes('sb-ok'));
+ok('对账相符时显示绿色核对通过', html2.includes('✓ 与小票票面总计相符，核对通过') && html2.includes('sb-ok'));
 
 const listed = MC.masterCatalog.list();
 ok('商品总库合并后不少于 1278 项', listed.length >= 1278, String(listed.length));
@@ -327,7 +327,7 @@ const html3=fs.readFileSync(path.join(root,'docs/index.html'),'utf8');
 ok('金额不符时核对框用红字', html3.includes('sb-bad') && html3.includes('#dc2626'));
 ok('核对通过时入库按钮显示绿色通过文案', html3.includes('✓ 核对通过 · 确认入库'));
 ok('金额未对齐时入库按钮不亮绿', html3.includes('金额未对齐 · 仍要入库') && html3.includes('save-mismatch'));
-ok('修改小计或税时同步总计', html3.includes('syncTotalFromSubtotalTax'));
+ok('修改小计或税时同步总计', html3.includes('syncDetailMath') && html3.includes('calcTotal'));
 console.log(rows.join('\n'));
 console.log(fail ? 'FAILED ' + fail : 'ALL PASS ' + rows.length);
 process.exit(fail ? 1 : 0);
