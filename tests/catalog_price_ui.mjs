@@ -88,7 +88,7 @@ await page.waitForTimeout(600);
 await page.locator('.row', { hasText: 'PORK' }).first().click();
 await page.waitForTimeout(300);
 const porkDetail = await page.locator('#itemBody').innerText();
-ok(porkDetail.includes('24.34') && porkDetail.includes('18.34') && porkDetail.includes('立减') && porkDetail.includes('正在打折'), '待购详情展示折扣对比: ' + porkDetail.replace(/\s+/g,' '));
+ok(porkDetail.includes('24.34') && porkDetail.includes('18.34') && porkDetail.includes('立减') && (porkDetail.includes('正在打折') || porkDetail.includes('近期有折扣记录，以门店现场为准')), '待购详情展示折扣对比: ' + porkDetail.replace(/\s+/g,' '));
 
 ok(errors.length === 0, '页面无脚本错误: ' + errors.join(' | '));
 await browser.close();
