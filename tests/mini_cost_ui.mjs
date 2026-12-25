@@ -264,6 +264,75 @@ ok(stored.includes('2392786'), '名称为空仍可保存且保留货号');
 ok(stored.includes('PIZZA SINGLE'), '保存时用本地总表标准名称补全空名称');
 
 }
+
+{
+await page.setViewportSize({ width: 390, height: 844 });
+await page.goto(base + 'index.html?test=1', { waitUntil: 'domcontentloaded' });
+await page.waitForTimeout(800);
+await page.locator('#quickAddReceipt').click();
+await page.waitForTimeout(200);
+await page.locator('#goManualReceipt').click();
+await page.waitForTimeout(300);
+await page.fill('#mStore', '255');
+await page.fill('#mDate', '20261215');
+await page.fill('#mSubtotal', '18.99');
+await page.fill('#mTax', '0');
+await page.fill('#mTotal', '7.44');
+const mrow=page.locator('#mItems .mrow').first();
+await mrow.locator('.m-code').fill('150');
+await mrow.locator('.m-name').fill('AP LS');
+await mrow.locator('.m-price').fill('14.99');
+await page.locator('#mAddItem').click();
+const mrow2=page.locator('#mItems .mrow').nth(1);
+await mrow2.locator('.m-code').fill('2392786');
+await mrow2.locator('.m-name').fill('PIZZA SING');
+await mrow2.locator('.m-price').fill('17.99');
+await page.locator('#mGoConfirm').click();
+await page.waitForTimeout(500);
+const layout=await page.locator('#items tr.itemrow').first().evaluate(tr=>{
+  const code=tr.querySelector('.line-code');
+  const price=tr.querySelector('.line-price');
+  const name=tr.querySelector('.line-name');
+  const cr=code.getBoundingClientRect(), pr=price.getBoundingClientRect(), nr=name.getBoundingClientRect();
+  const nameInput=tr.querySelector('.f-name').getBoundingClientRect();
+  return {order: cr.top < pr.top && pr.top < nr.top, shift: pr.left - cr.left, rowW: tr.getBoundingClientRect().width, nameW: nameInput.width, codeTop: cr.top, priceTop: pr.top, nameTop: nr.top};
+});
+ok(layout.order, '三行顺序：代码、金额、名称 '+JSON.stringify(layout));
+ok(layout.shift >= layout.rowW*0.30 && layout.shift <= layout.rowW*0.50, '金额行向右错位半行: '+layout.shift.toFixed(1)+' / '+layout.rowW.toFixed(1));
+ok(layout.nameW >= layout.rowW*0.80, '名称输入框接近整行宽度: '+layout.nameW.toFixed(1));
+const code=page.locator('#items tr.itemrow .f-code').first();
+await code.click();
+await code.fill('150');
+await code.dispatchEvent('input');
+await page.waitForTimeout(200);
+const opts=await page.locator('#items tr.itemrow').first().locator('.catalog-option').allInnerTexts();
+ok(opts.length>0 && opts.length<=8 && opts.some(t=>t.startsWith('150')), '输入 150 弹出本地库候选: '+JSON.stringify(opts.slice(0,3)));
+const pick=page.locator('#items tr.itemrow').first().locator('.catalog-option').first();
+const picked=(await pick.innerText()).split(' · ');
+await pick.click();
+await page.waitForTimeout(200);
+const filledCode=await code.inputValue();
+const filledName=await page.locator('#items tr.itemrow .f-name').first().inputValue();
+ok(filledCode===picked[0] && filledName===picked.slice(1).join(' · '), '点选候选后填入货号和标准名称: '+filledCode+' '+filledName);
+const initial=await page.locator('#sbMain').innerText();
+ok(/\$/.test(initial) && initial.length>0, '进入核对页后已自动累计: '+initial);
+const bar=page.locator('#subtotalBar');
+ok(!(await bar.evaluate(el=>el.classList.contains('sb-ok'))), '总额不符时不是绿色通过');
+const box=await bar.boundingBox();
+ok(box && box.x>=0 && box.x+box.width<=391 && box.height>20, '黄色核对框在 390 宽视口内完整: '+JSON.stringify(box));
+const clipped=await bar.evaluate(el=>el.scrollWidth<=el.clientWidth+1 && el.scrollHeight<=el.clientHeight+1);
+ok(clipped, '核对框文字没有被裁切');
+await page.locator('#total').fill('32.98');
+await page.locator('#total').dispatchEvent('input');
+await page.waitForTimeout(200);
+const cmp=await page.locator('#sbCompare').innerText();
+const green=await bar.evaluate(el=>({ok:el.classList.contains('sb-ok'), color:getComputedStyle(el).color, match:el.dataset.match}));
+ok(green.ok && green.match==='pass' && /核对通过|Check passed/.test(cmp), '合计与总额相符后变绿核对通过: '+cmp+' '+JSON.stringify(green));
+await page.addStyleTag({ content: '.appbar,.tabbar,.savebar{position:static!important}' });
+await page.locator('#items tr.itemrow').first().scrollIntoViewIfNeeded();
+await page.screenshot({ path: '/workspace/mini-cost-plan/verify_review_mobile.png', fullPage: true });
+}
+
 await browser.close();
 console.log(fail ? 'FAILED ' + fail : 'UI ALL PASS');
 process.exit(fail ? 1 : 0);

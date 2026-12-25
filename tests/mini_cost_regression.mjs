@@ -279,7 +279,15 @@ ok('只有名称没有货号不按名称匹配调价', nameOnly.matched === fals
 const html = fs.readFileSync(path.join(root, 'docs/index.html'), 'utf8');
 ok('核对页提示重点核对货号', html.includes('请重点核对货号 / 项目号码'));
 ok('折扣行可以单独删除', html.includes("d.querySelector('.rowdelbtn').addEventListener('click',()=>{ d.remove(); refreshCountAfterRowEdit(); })"));
-ok('修改货号会查本地总表', html.includes("codeEl.addEventListener('input',()=>applyCatalogToRow(tr))"));
+ok('修改货号会查本地总表', html.includes('applyCatalogToRow(tr)') && html.includes('showCatalogSuggest(tr)'));
+
+const sug = MC.masterCatalog.suggest('150', 8);
+ok('部分货号 150 能从本地库给出候选', Array.isArray(sug) && sug.length > 0 && sug.length <= 8 && sug.every(x => x.item_code && x.name), JSON.stringify(sug.slice(0,3)));
+ok('候选优先货号前缀匹配', sug[0] && String(sug[0].item_code).indexOf('150') === 0, sug[0] && sug[0].item_code);
+const html2 = fs.readFileSync(path.join(root, 'docs/index.html'), 'utf8');
+ok('商品行改为三行：代码、金额、名称', html2.includes('line-code') && html2.includes('line-price') && html2.includes('line-name'));
+ok('金额行向右错位约 40%', html2.includes('.line-price{margin-left:40%;'));
+ok('对账相符时显示绿色核对通过', html2.includes('✓ 与小票总额相符，核对通过') && html2.includes('sb-ok'));
 console.log(rows.join('\n'));
 console.log(fail ? 'FAILED ' + fail : 'ALL PASS ' + rows.length);
 process.exit(fail ? 1 : 0);
