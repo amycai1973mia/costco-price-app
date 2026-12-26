@@ -425,40 +425,186 @@
     return _discMemory;
   }
 
-  function buildDiscountMap(snapshot) {
-    const map = new Map();
+  function normIsoDate(s) {
+    const m = String(s || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return m[1] + '-' + m[2] + '-' + m[3];
+    const d = String(s || '').replace(/\D/g, '');
+    if (d.length >= 8) return d.slice(0, 4) + '-' + d.slice(4, 6) + '-' + d.slice(6, 8);
+    return '';
+  }
+
+  function addIsoDays(iso, days) {
+    const n = normIsoDate(iso);
+    if (!n) return '';
+    const dt = new Date(Date.UTC(+n.slice(0, 4), +n.slice(5, 7) - 1, +n.slice(8, 10) + days));
+    const p = x => String(x).padStart(2, '0');
+    return dt.getUTCFullYear() + '-' + p(dt.getUTCMonth() + 1) + '-' + p(dt.getUTCDate());
+  }
+
+  function formatSaleRange(saleFrom, saleTo) {
+    const sf = normIsoDate(saleFrom);
+    const st = normIsoDate(saleTo);
+    if (sf && st) return sf === st ? sf : (sf + ' ~ ' + st);
+    if (st) return '~ ' + st;
+    if (sf) return sf + ' ~';
+    return '';
+  }
+
+  function isCurrentlyValid(d, asOf) {
+    const td = normIsoDate(asOf) || todayISO();
+    if (!d) return false;
+    const st = normIsoDate(d.saleTo || d.sale_to);
+    const sf = normIsoDate(d.saleFrom || d.sale_from);
+    if (!st) return false;
+    if (st < td) return false;
+    if (sf && sf > td) return false;
+    return true;
+  }
+
+  // Check if discount interval [saleFrom, saleTo] overlaps [purchaseDate, purchaseDate + windowDays]
+  function discountOverlapsWindow(saleFrom, saleTo, purchaseDate, windowDays, asOf) {
+    const buy = normIsoDate(purchaseDate);
+    if (!buy) return false;
+    const days = (windowDays == null) ? 30 : Number(windowDays);
+    const winStart = buy;
+    const winEnd = addIsoDays(buy, days);
+    const sf = normIsoDate(saleFrom);
+    const st = normIsoDate(saleTo);
+    const td = normIsoDate(asOf) || todayISO();
+    if (sf && st) {
+      if (sf > st) return false;
+      return sf <= winEnd && st >= winStart;
+    }
+    if (st) {
+      // Legacy record without saleFrom: ended during [buy, winEnd], or still active while today is within window
+      if (st < winStart) return false;
+      if (st <= winEnd) return true;
+      return td <= winEnd && st >= td;
+    }
+    if (sf) {
+      return sf >= winStart && sf <= winEnd;
+    }
+    return false;
+  }
+
+  function buildDiscountIndex(snapshot) {
+    const idx = new Map();
     const items = (snapshot && Array.isArray(snapshot.items)) ? snapshot.items : [];
     for (const d of items) {
       if (!d || d.status === 'inactive') continue;
       const code = String(d.item_code || '').trim();
       if (!code) continue;
-      map.set(code, d);
+      if (!idx.has(code)) idx.set(code, []);
+      idx.get(code).push(d);
     }
-    // In test mode, overlay MiniCost.testSales() so test items also have active dates
     if (window.MiniCost && MiniCost.testMode() && typeof MiniCost.testSales === 'function') {
       for (const s of (MiniCost.testSales() || [])) {
         const code = String(s.item_code || s.code || '').trim();
         if (!code) continue;
-        map.set(code, {
+        const existing = idx.get(code) && idx.get(code)[0];
+        const rec = {
           item_code: code,
-          name: s.item_name || s.name || (map.get(code) && map.get(code).name) || '',
-          regularPrice: s.regular_price != null ? Number(s.regular_price) : (map.get(code) ? map.get(code).regularPrice : null),
+          brand: s.brand || (existing && existing.brand) || '',
+          name: s.item_name || s.name || (existing && existing.name) || '',
+          name_zh: s.name_zh || (existing && existing.name_zh) || '',
+          regularPrice: s.regular_price != null ? Number(s.regular_price) : (existing ? existing.regularPrice : null),
           salePrice: Number(s.sale_price ?? s.current_price ?? s.now ?? s.price ?? 0),
-          saleFrom: s.sale_from || '',
-          saleTo: s.sale_to || '',
+          saleFrom: s.sale_from || (existing && existing.saleFrom) || '',
+          saleTo: s.sale_to || (existing && existing.saleTo) || '',
           source: s.source || 'official',
           status: 'active'
-        });
+        };
+        idx.set(code, [rec]);
       }
+    }
+    return idx;
+  }
+
+  function buildDiscountMap(snapshot, asOf) {
+    const idx = buildDiscountIndex(snapshot);
+    const map = new Map();
+    for (const [code, list] of idx.entries()) {
+      const sorted = list.slice().sort((a, b) => {
+        const va = isCurrentlyValid(a, asOf) ? 1 : 0;
+        const vb = isCurrentlyValid(b, asOf) ? 1 : 0;
+        if (vb !== va) return vb - va;
+        const ta = normIsoDate(a.saleTo);
+        const tb = normIsoDate(b.saleTo);
+        if (tb !== ta) return tb.localeCompare(ta);
+        return Number(a.salePrice || 0) - Number(b.salePrice || 0);
+      });
+      map.set(code, sorted[0]);
     }
     return map;
   }
 
-  function isCurrentlyValid(d) {
-    return Boolean(d && d.saleTo && String(d.saleTo).trim() >= todayISO());
+  function matchReceiptAdjustments(receipts, snapshot, asOf) {
+    const td = normIsoDate(asOf) || todayISO();
+    const idx = snapshot instanceof Map ? snapshot : buildDiscountIndex(snapshot);
+    const out = [];
+    const list = (window.MiniCost && typeof MiniCost.dedupeReceipts === 'function')
+      ? MiniCost.dedupeReceipts(receipts || [])
+      : (receipts || []);
+
+    for (const rec of list) {
+      const buyDate = normIsoDate(rec.purchase_date);
+      if (!buyDate) continue;
+      const products = (rec.items || []).filter(it => it && !it.is_discount && !it.is_fee && it.kind !== 'fee' && it.kind !== 'discount');
+      products.forEach((it, rowIdx) => {
+        const code = String(it.item_code || it.code || '').trim();
+        if (!code) return;
+        const candidates = idx.get(code);
+        if (!candidates || !candidates.length) return;
+        const paid = (window.MiniCost && typeof MiniCost.netPaid === 'function')
+          ? MiniCost.netPaid(it)
+          : (it.price !== '' && it.price != null ? Math.round((Number(it.price) - Math.abs(Number(it.discount || 0))) * 100) / 100 : null);
+        if (paid === null || !Number.isFinite(paid)) return;
+
+        let best = null;
+        for (const d of candidates) {
+          const sp = Number(d.salePrice);
+          if (!Number.isFinite(sp) || !(sp < paid - 0.004)) continue;
+          if (!discountOverlapsWindow(d.saleFrom, d.saleTo, buyDate, 30, td)) continue;
+          const vNow = isCurrentlyValid(d, td);
+          if (!best || (vNow && !best.validNow) || (vNow === best.validNow && sp < best.now)) {
+            const refund = Math.round((paid - sp) * 100) / 100;
+            const winEnd = addIsoDays(buyDate, 30);
+            const st = normIsoDate(d.saleTo);
+            const deadline = (st && st < winEnd) ? st : winEnd;
+            const spStr = sp.toFixed(2);
+            const endingLabel = spStr.endsWith('.97') ? '清仓特价' : (spStr.endsWith('.00') ? '门店清货' : '');
+            best = {
+              id: String(rec.id) + ':' + rowIdx + ':' + code,
+              receipt_id: rec.id,
+              row_index: rowIdx,
+              item_code: code,
+              item_name: it.item_name || d.name || code,
+              brand: d.brand || '',
+              name_zh: d.name_zh || '',
+              purchase_date: buyDate,
+              store_code: rec.store_code || rec.store || '',
+              invoice_number: rec.invoice_number || rec.invoice_no || '',
+              paid,
+              now: sp,
+              regularPrice: d.regularPrice != null ? Number(d.regularPrice) : null,
+              refund,
+              sale_from: normIsoDate(d.saleFrom),
+              sale_to: st,
+              source: d.source || 'flyer',
+              validNow: vNow,
+              ending_label: endingLabel,
+              deadline,
+              kind: 'receipt'
+            };
+          }
+        }
+        if (best) out.push(best);
+      });
+    }
+    return out;
   }
 
-  function matchWishlistDeals(wishlistItems, discountMap) {
+  function matchWishlistDeals(wishlistItems, discountMap, asOf) {
     const out = [];
     for (const w of (wishlistItems || [])) {
       const code = String(w.item_code || '').trim();
@@ -470,18 +616,21 @@
       if (refPrice != null && salePrice >= refPrice) continue;
       out.push({
         item_code: code,
+        brand: d.brand || '',
         item_name: w.item_name || d.name || code,
+        name_zh: d.name_zh || '',
         refPrice,
         salePrice,
-        saleTo: d.saleTo || '',
-        validNow: isCurrentlyValid(d),
+        saleFrom: normIsoDate(d.saleFrom),
+        saleTo: normIsoDate(d.saleTo),
+        validNow: isCurrentlyValid(d, asOf),
         source: d.source || 'official'
       });
     }
     return out;
   }
 
-  function matchFrequentDeals(receipts, discountMap) {
+  function matchFrequentDeals(receipts, discountMap, asOf) {
     const now = new Date();
     const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     const byCode = new Map();
@@ -514,13 +663,16 @@
       if (!d) continue;
       out.push({
         item_code: code,
+        brand: d.brand || '',
         item_name: info.name || d.name || code,
+        name_zh: d.name_zh || '',
         buyCount: info.count,
         lastPaid: info.lastPaid,
         regularPrice: d.regularPrice,
         salePrice: Number(d.salePrice),
-        saleTo: d.saleTo || '',
-        validNow: isCurrentlyValid(d)
+        saleFrom: normIsoDate(d.saleFrom),
+        saleTo: normIsoDate(d.saleTo),
+        validNow: isCurrentlyValid(d, asOf)
       });
     }
     return out;
@@ -542,8 +694,12 @@
     history: { searchReceipts },
     discounts: {
       loadSnapshot: loadDiscountsSnapshot,
+      buildDiscountIndex,
       buildDiscountMap,
       isCurrentlyValid,
+      discountOverlapsWindow,
+      formatSaleRange,
+      matchReceiptAdjustments,
       matchWishlistDeals,
       matchFrequentDeals,
       isFrequentEnabled,

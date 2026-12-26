@@ -217,11 +217,12 @@ tr:last-child td{border-bottom:0}
           <thead>
             <tr>
               <th data-t="colCode">货号</th>
+              <th data-t="colBrand">品牌</th>
               <th data-t="colName">商品名称</th>
               <th data-t="colReg">原价</th>
               <th data-t="colSale">折后价</th>
               <th data-t="colSource">来源</th>
-              <th data-t="colValid">有效期至</th>
+              <th data-t="colValid">折扣区间</th>
               <th data-t="colStatus">状态</th>
               <th data-t="colAction">操作</th>
             </tr>
@@ -328,9 +329,9 @@ const DICT = {
     kpiSubUsers:'去重注册账号（脱敏）', kpiSubDau:'今日打开或查价人数', kpiSubWau:'近 7 天活跃人数', kpiSubDisc:'可导出至客户端轻量包',
     colDate:'日期', colDau:'活跃客户数', colScans:'录票次数', colMatches:'调价命中数', colWishes:'新增待购',
     discTitle:'云端折扣总库', addDisc:'＋ 新增折扣', exportDisc:'⬇ 一键导出 discounts.json',
-    discSearchPh:'按货号或品名筛选…', srcAll:'全部来源', srcOfficial:'官网折扣', srcStore:'门店补录', srcFriend:'朋友分享',
+    discSearchPh:'按货号、品牌或品名筛选…', srcAll:'全部来源', srcOfficial:'官网折扣', srcStore:'门店补录', srcFriend:'朋友分享',
     validAll:'全部有效期', validNow:'有效期内', validExp:'已过期/未注明', validOff:'已下架',
-    colCode:'货号', colName:'商品名称', colReg:'原价', colSale:'折后价', colSource:'来源', colValid:'有效期至', colStatus:'状态', colAction:'操作',
+    colCode:'货号', colBrand:'品牌', colName:'商品名称', colSaleFrom:'折扣开始', colSaleTo:'折扣截止', colReg:'原价', colSale:'折后价', colSource:'来源', colValid:'折扣区间', colStatus:'状态', colAction:'操作',
     stActive:'已上架', stInactive:'已下架', btnEdit:'编辑', btnUnlist:'下架', btnRestore:'恢复',
     catTitle:'总项目表（货号为主键）', addCat:'＋ 新增商品', exportCat:'⬇ 一键导出 catalog.json',
     catSearchPh:'搜索货号、条形码或中英文品名…', colBarcode:'条形码（可选）', colNameEn:'标准英文品名', colNameZh:'标准中文品名',
@@ -357,9 +358,9 @@ const DICT = {
     kpiSubUsers:'Unique accounts (anonymized)', kpiSubDau:'Active today', kpiSubWau:'Active in last 7 days', kpiSubDisc:'Ready for discounts.json export',
     colDate:'Date', colDau:'Active Users', colScans:'Receipt Scans', colMatches:'Price Matches', colWishes:'Wishlist Adds',
     discTitle:'Cloud Discounts Master', addDisc:'+ Add Discount', exportDisc:'⬇ Export discounts.json',
-    discSearchPh:'Filter by item # or name…', srcAll:'All Sources', srcOfficial:'Official Flyer', srcStore:'Store Entry', srcFriend:'Friend Share',
+    discSearchPh:'Filter by item #, brand or name…', srcAll:'All Sources', srcOfficial:'Official Flyer', srcStore:'Store Entry', srcFriend:'Friend Share',
     validAll:'All Validity', validNow:'Active Dates', validExp:'Expired / Undated', validOff:'Unlisted',
-    colCode:'Item #', colName:'Item Name', colReg:'Regular', colSale:'Sale', colSource:'Source', colValid:'Valid To', colStatus:'Status', colAction:'Action',
+    colCode:'Item #', colBrand:'Brand', colName:'Item Name', colSaleFrom:'Sale From', colSaleTo:'Sale To', colReg:'Regular', colSale:'Sale', colSource:'Source', colValid:'Sale Period', colStatus:'Status', colAction:'Action',
     stActive:'Active', stInactive:'Unlisted', btnEdit:'Edit', btnUnlist:'Unlist', btnRestore:'Restore',
     catTitle:'Master Item Catalog (PK: Item #)', addCat:'+ Add Item', exportCat:'⬇ Export catalog.json',
     catSearchPh:'Search item #, barcode, or EN/ZH name…', colBarcode:'Barcode (opt)', colNameEn:'Standard EN Name', colNameZh:'Standard ZH Name',
@@ -432,14 +433,14 @@ function sourceLabel(src) {
 async function loadData() {
   // 1. Discounts from ./discounts.json + local edits
   try {
-    const saved = JSON.parse(localStorage.getItem('mc_admin_discounts_v2') || 'null');
+    const saved = JSON.parse(localStorage.getItem('mc_admin_discounts_v3') || 'null');
     if (Array.isArray(saved) && saved.length) {
       discounts = saved;
     } else {
       const r = await fetch('./discounts.json');
       if (r.ok) {
         const j = await r.json();
-        discounts = (j.items || []).map(x => ({ ...x, source: normSource(x.source), status: x.status || 'active' }));
+        discounts = (j.items || []).map(x => ({ ...x, brand: x.brand || '', saleFrom: x.saleFrom || '', saleTo: x.saleTo || '', status: x.status || 'active' }));
       }
     }
   } catch (e) {
@@ -476,7 +477,7 @@ async function loadData() {
   samples = Array.isArray(savedSamp) && savedSamp.length ? savedSamp : DEFAULT_SAMPLES.map(x => ({ ...x }));
 }
 
-function saveDiscounts() { localStorage.setItem('mc_admin_discounts_v2', JSON.stringify(discounts)); }
+function saveDiscounts() { localStorage.setItem('mc_admin_discounts_v3', JSON.stringify(discounts)); }
 function saveCatalog() { localStorage.setItem('mc_admin_catalog_v2', JSON.stringify(catalogItems)); }
 function saveSamples() { localStorage.setItem('mc_admin_samples_v2', JSON.stringify(samples)); }
 
@@ -513,7 +514,7 @@ function filteredDiscounts() {
   const val = $('discValidFilter').value;
   const td = todayISO();
   return discounts.filter(d => {
-    if (q && !(String(d.item_code).toLowerCase().includes(q) || String(d.name || '').toLowerCase().includes(q))) return false;
+    if (q && !(String(d.item_code).toLowerCase().includes(q) || String(d.brand || '').toLowerCase().includes(q) || String(d.name || '').toLowerCase().includes(q) || String(d.name_zh || '').toLowerCase().includes(q))) return false;
     if (src !== 'all' && normSource(d.source) !== src) return false;
     if (val === 'valid' && !(d.status !== 'inactive' && d.saleTo && d.saleTo >= td)) return false;
     if (val === 'expired' && !(d.status !== 'inactive' && (!d.saleTo || d.saleTo < td))) return false;
@@ -535,13 +536,15 @@ function renderDiscounts() {
     const statusChip = !active
       ? '<span class="chip grey">' + esc(T('stInactive')) + '</span>'
       : (validNow ? '<span class="chip ok">' + esc(T('stActive')) + '</span>' : '<span class="chip warn">' + esc(T('validExp')) + '</span>');
+    const period = (d.saleFrom && d.saleTo) ? (d.saleFrom + ' ~ ' + d.saleTo) : (d.saleTo ? ('~ ' + d.saleTo) : (d.saleFrom ? (d.saleFrom + ' ~') : '—'));
     return '<tr>'
       + '<td class="num"><b>' + esc(d.item_code) + '</b></td>'
-      + '<td>' + esc(d.name) + '</td>'
+      + '<td>' + (d.brand ? '<span class="chip blue">' + esc(d.brand) + '</span>' : '—') + '</td>'
+      + '<td>' + esc(d.name) + (d.name_zh ? ' <span style="color:var(--muted);font-size:12px">(' + esc(d.name_zh) + ')</span>' : '') + '</td>'
       + '<td class="num">$' + Number(d.regularPrice || 0).toFixed(2) + '</td>'
       + '<td class="num" style="color:var(--err);font-weight:700">$' + Number(d.salePrice || 0).toFixed(2) + '</td>'
       + '<td><span class="chip blue">' + esc(sourceLabel(d.source)) + '</span></td>'
-      + '<td class="num">' + esc(d.saleTo || '—') + '</td>'
+      + '<td class="num" style="white-space:nowrap">' + esc(period) + '</td>'
       + '<td>' + statusChip + '</td>'
       + '<td style="white-space:nowrap"><button type="button" class="btn sm" data-disc-edit="' + idx + '">' + esc(T('btnEdit')) + '</button> '
       + '<button type="button" class="btn sm ' + (active ? 'danger' : '') + '" data-disc-toggle="' + idx + '">' + esc(active ? T('btnUnlist') : T('btnRestore')) + '</button></td>'
@@ -642,10 +645,11 @@ function downloadJSON(filename, obj) {
 
 function openDiscModal(idx) {
   const isNew = idx == null;
-  const item = isNew ? { item_code:'', name:'', regularPrice:'', salePrice:'', saleTo:'', source:'official', status:'active' } : discounts[idx];
+  const item = isNew ? { item_code:'', brand:'', name:'', regularPrice:'', salePrice:'', saleFrom:'', saleTo:'', source:'official', status:'active' } : discounts[idx];
   $('modalTitle').textContent = isNew ? T('addDisc') : T('btnEdit');
   $('modalForm').innerHTML = ''
     + '<div class="field-row"><label>' + esc(T('colCode')) + '</label><input name="item_code" required value="' + esc(item.item_code) + '"></div>'
+    + '<div class="field-row"><label>' + esc(T('colBrand')) + '</label><input name="brand" placeholder="Kirkland Signature" value="' + esc(item.brand || '') + '"></div>'
     + '<div class="field-row"><label>' + esc(T('colName')) + '</label><input name="name" required value="' + esc(item.name) + '"></div>'
     + '<div class="field-row"><label>' + esc(T('colReg')) + ' ($)</label><input name="regularPrice" type="number" step="0.01" required value="' + esc(item.regularPrice) + '"></div>'
     + '<div class="field-row"><label>' + esc(T('colSale')) + ' ($)</label><input name="salePrice" type="number" step="0.01" required value="' + esc(item.salePrice) + '"></div>'
@@ -654,7 +658,8 @@ function openDiscModal(idx) {
       + '<option value="store"' + (normSource(item.source)==='store'?' selected':'') + '>' + esc(T('srcStore')) + '</option>'
       + '<option value="friend"' + (normSource(item.source)==='friend'?' selected':'') + '>' + esc(T('srcFriend')) + '</option>'
     + '</select></div>'
-    + '<div class="field-row"><label>' + esc(T('colValid')) + ' (YYYY-MM-DD)</label><input name="saleTo" placeholder="2027-01-15" value="' + esc(item.saleTo || '') + '"></div>'
+    + '<div class="field-row"><label>' + esc(T('colSaleFrom')) + ' (YYYY-MM-DD)</label><input name="saleFrom" placeholder="2026-12-21" value="' + esc(item.saleFrom || '') + '"></div>'
+    + '<div class="field-row"><label>' + esc(T('colSaleTo')) + ' (YYYY-MM-DD)</label><input name="saleTo" placeholder="2027-01-17" value="' + esc(item.saleTo || '') + '"></div>'
     + '<div class="modal-actions"><button type="button" class="btn" id="modalCancel">' + esc(T('cancel')) + '</button><button type="submit" class="btn pri">' + esc(T('save')) + '</button></div>';
   $('editModal').hidden = false;
   $('modalCancel').onclick = () => { $('editModal').hidden = true; };
@@ -664,10 +669,13 @@ function openDiscModal(idx) {
     const reg = Number(fd.get('regularPrice')), sale = Number(fd.get('salePrice'));
     const rec = {
       item_code: String(fd.get('item_code')).trim(),
+      brand: String(fd.get('brand') || '').trim(),
       name: String(fd.get('name')).trim(),
+      ...(item.name_zh ? { name_zh: item.name_zh } : {}),
       regularPrice: reg,
       salePrice: sale,
       discountAmount: Math.round((reg - sale) * 100) / 100,
+      saleFrom: String(fd.get('saleFrom') || '').trim(),
       saleTo: String(fd.get('saleTo') || '').trim(),
       source: String(fd.get('source')),
       status: item.status || 'active'
