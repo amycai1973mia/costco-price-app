@@ -22,7 +22,7 @@ function adjustedSet(){ try{ return new Set(JSON.parse(localStorage.getItem('cpa
 function loadAdjustments(){ const done=adjustedSet(); return (Array.isArray(window.CPA_ADJUSTMENTS)?window.CPA_ADJUSTMENTS:[]).filter(a=>a&&!done.has(String(a.id))); }
 function markAdjusted(id){ const s=adjustedSet(); s.add(String(id)); localStorage.setItem('cpa_adjusted',JSON.stringify([...s])); }
 // 底部三个标签：调价 · 小票 · 待购
-const TABS=[{k:'adjust',i:'🏷️',zh:'调价',href:'./index.html'},{k:'receipts',i:'🧾',zh:'小票',href:'./index.html?view=receipts'},{k:'wishlist',i:'🛒',zh:'待购',href:'./wishlist.html'}];
+const TABS=[{k:'adjust',i:'🏷️',zh:'调价',href:'./index.html'},{k:'receipts',i:'🧾',zh:'小票',href:'./index.html?view=receipts'},{k:'wishlist',i:'🛒',zh:'待购',href:'./wishlist.html'},{k:'community',i:'💬',zh:'社区',href:'./community.html'}];
 function tabbar(active){
   let bar=document.getElementById('tabbar');
   if(!bar){ bar=document.createElement('nav'); bar.id='tabbar'; bar.className='tabbar'; bar.setAttribute('aria-label','tabs'); document.body.appendChild(bar); }

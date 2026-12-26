@@ -4,6 +4,13 @@
 // 跟随系统时，系统语言是 zh 开头就用中文，其他情况用英文。
 (function(){
 const EN = {
+  '社区':'Community',
+  '确认调价':'Confirm Adjustment',
+  '已确认调价':'Adjustment Confirmed',
+  '分享到论坛':'Share to Forum',
+  '已分享到论坛':'Shared to Forum',
+  '调价分享':'Price Adjustment Share',
+  '论坛实拍':'Forum Snap',
 "+ 折扣":"+ Discount",
 "+ 环保费/押金":"+ Fee / Deposit",
 "+ 下方插商品":"+ Item below",

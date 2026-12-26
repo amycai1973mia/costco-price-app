@@ -1,7 +1,10 @@
-// Costco 小票助手 —— 云端总库（Firebase）共用模块
+// Costco 小票助手 / Mini Cost —— 云端总库（Firebase）共用模块（v3 含社区 nicknames & forum_posts）
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import { getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, signOut } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc, query, where, serverTimestamp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import {
+  getFirestore, collection, addDoc, getDocs, getDoc, setDoc, deleteDoc, doc,
+  query, where, orderBy, limit, startAfter, runTransaction, serverTimestamp
+} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 const app = initializeApp({
   apiKey: 'AIzaSyCOEJMsFCO0SPMMG3QC6F3d0pZm1D3PExE',
@@ -22,11 +25,9 @@ onAuthStateChanged(auth, u => { firstState(u); });
 const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-// 从 Google 跳转回来时，取出登录结果（用 signInWithRedirect 时才会有）
 const redirectDone = getRedirectResult(auth).catch(e => { window.__googleRedirectError = e; return null; });
 
 const tr = (k, v) => (window.I18N ? window.I18N.T(k, v) : k);
-// 同一页面多处同时要登录时，只弹一个登录框
 let _overlayP = null;
 function overlay() {
   if (_overlayP) return _overlayP;
@@ -100,11 +101,251 @@ async function listMine(col) {
   return s.docs.map(x => ({ ...x.data(), id: x.id }));
 }
 
+// ---- Mini Cost v3 Community Cloud API (Firestore nicknames + forum_posts) ----
+let _localStore = null;
+function localCommunity() {
+  if (!_localStore && window.CommunityCore) _localStore = window.CommunityCore.createLocalStore();
+  return _localStore;
+}
+function useLocalCommunity() {
+  return isTestEntry() || !!window.__FORCE_LOCAL_COMMUNITY || !auth.currentUser;
+}
+function currentLocalUid() {
+  try {
+    let id = localStorage.getItem('mini_cost_v3_local_uid');
+    if (!id) { id = 'test-user-amy'; localStorage.setItem('mini_cost_v3_local_uid', id); }
+    return id;
+  } catch (_) { return 'test-user-amy'; }
+}
+
+const community = {
+  isLocalMode: () => useLocalCommunity(),
+  currentUid: () => (auth.currentUser ? auth.currentUser.uid : (isTestEntry() || window.__FORCE_LOCAL_COMMUNITY ? currentLocalUid() : null)),
+
+  async getMyNickname() {
+    if (useLocalCommunity()) {
+      const uid = this.currentUid();
+      return uid && localCommunity() ? localCommunity().getMyNickname(uid) : null;
+    }
+    const u = (await ready) || auth.currentUser;
+    if (!u) return null;
+    const snap = await getDoc(doc(db, 'users', u.uid));
+    if (!snap.exists()) return null;
+    const d = snap.data();
+    return d && d.nickname ? { display_name: d.nickname, norm_key: d.nickname_norm, updated_at: d.nickname_updated_at } : null;
+  },
+
+  async registerOrUpdateNickname(rawName) {
+    const CC = window.CommunityCore;
+    if (!CC) throw new Error('CommunityCore not loaded');
+    const v = CC.validateNickname(rawName);
+    if (!v.ok) { const e = new Error(v.error); e.code = v.code; throw e; }
+
+    if (useLocalCommunity()) {
+      const uid = this.currentUid() || currentLocalUid();
+      return localCommunity().registerOrUpdateNickname(uid, rawName);
+    }
+
+    const u = await requireUser();
+    const userRef = doc(db, 'users', u.uid);
+    const newNickRef = doc(db, 'nicknames', v.normKey);
+
+    return runTransaction(db, async (tx) => {
+      const [userSnap, targetNickSnap] = await Promise.all([tx.get(userRef), tx.get(newNickRef)]);
+      if (targetNickSnap.exists() && targetNickSnap.data().uid !== u.uid) {
+        const e = new Error('这个昵称已经被别人用啦，请换一个');
+        e.code = 'NICKNAME_TAKEN';
+        throw e;
+      }
+      const oldNorm = userSnap.exists() ? userSnap.data().nickname_norm : null;
+      if (oldNorm && oldNorm !== v.normKey) {
+        const oldNickRef = doc(db, 'nicknames', oldNorm);
+        const oldSnap = await tx.get(oldNickRef);
+        if (oldSnap.exists() && oldSnap.data().uid === u.uid) {
+          tx.delete(oldNickRef);
+        }
+      }
+      const nowIso = nowISO();
+      const createdAt = (targetNickSnap.exists() && targetNickSnap.data().created_at) || nowIso;
+      const nickPayload = {
+        uid: u.uid,
+        display_name: v.displayName,
+        norm_key: v.normKey,
+        created_at: createdAt,
+        updated_at: nowIso
+      };
+      tx.set(newNickRef, nickPayload);
+      tx.set(userRef, {
+        nickname: v.displayName,
+        nickname_norm: v.normKey,
+        nickname_updated_at: nowIso
+      }, { merge: true });
+      return nickPayload;
+    });
+  },
+
+  async listPostsPage({ storeId = '255', pageSize = 6, cursor = null } = {}) {
+    if (useLocalCommunity()) {
+      return localCommunity().listPostsPage({ storeId, pageSize, cursor });
+    }
+    const u = (await ready) || auth.currentUser;
+    if (!u) { showLoginBanner(); return { items: [], hasMore: false, nextCursor: null }; }
+    const base = [
+      collection(db, 'forum_posts'),
+      where('store_id', '==', storeId),
+      orderBy('created_at_ms', 'desc'),
+      limit(pageSize + 1)
+    ];
+    if (cursor) base.splice(3, 0, startAfter(cursor));
+    const snap = await getDocs(query(...base));
+    const docs = snap.docs;
+    const hasMore = docs.length > pageSize;
+    const pageDocs = hasMore ? docs.slice(0, pageSize) : docs;
+    const items = pageDocs.map(d => ({ ...d.data(), id: d.id }));
+    const nextCursor = pageDocs.length ? pageDocs[pageDocs.length - 1] : null;
+    return { items, hasMore, nextCursor };
+  },
+
+  async createPost(input) {
+    const CC = window.CommunityCore;
+    if (!CC) throw new Error('CommunityCore not loaded');
+    const tuple = CC.validateThreeTuple(input);
+    if (!tuple.ok) { const e = new Error(tuple.error); e.code = 'INVALID_TUPLE'; throw e; }
+
+    if (useLocalCommunity()) {
+      const uid = this.currentUid() || currentLocalUid();
+      return localCommunity().createPost(uid, input);
+    }
+
+    const u = await requireUser();
+    const photoHash = input.photo_hash || (input.photo_data ? await CC.sha256Hex(input.photo_data) : null);
+    if (photoHash) {
+      const dupSnap = await getDocs(query(collection(db, 'forum_posts'), where('photo_hash', '==', photoHash), limit(1)));
+      if (!dupSnap.empty) {
+        const e = new Error('这张照片已经发过啦，请不要重复上传同一张照片');
+        e.code = 'DUPLICATE_PHOTO';
+        throw e;
+      }
+    }
+    const dedupKey = CC.buildDedupKey(input.store_id, input.item_code, input.sale_until);
+    const sameSnap = await getDocs(query(collection(db, 'forum_posts'), where('dedup_key', '==', dedupKey), limit(20)));
+    const rank = sameSnap.size + 1;
+    const tokenReward = CC.tokenRewardForConfirmRank(rank);
+
+    const nowMs = Date.now();
+    const nowIso = nowISO();
+    const orig = Math.round(Number(input.original_price) * 100) / 100;
+    const curr = Math.round(Number(input.current_price) * 100) / 100;
+    const disc = input.discount_amount != null && input.discount_amount !== ''
+      ? Math.max(0, Math.round(Number(input.discount_amount) * 100) / 100)
+      : Math.max(0, Math.round((orig - curr) * 100) / 100);
+
+    const payload = {
+      uid: u.uid,
+      nickname: String(input.nickname || '匿名邻友').slice(0, 20),
+      store_id: String(input.store_id),
+      item_code: String(input.item_code).trim(),
+      item_name: String(input.item_name).trim().slice(0, 120),
+      original_price: orig,
+      current_price: curr,
+      discount_amount: disc,
+      saved_amount: input.saved_amount != null ? Math.max(0, Math.round(Number(input.saved_amount) * 100) / 100) : disc,
+      sale_until: String(input.sale_until || '').trim().slice(0, 32),
+      photo_data: input.photo_data || null,
+      photo_hash: photoHash || null,
+      source: input.source === '调价分享' ? '调价分享' : '论坛实拍',
+      dedup_key: dedupKey,
+      confirm_count: 1,
+      token_reward: tokenReward,
+      gps_verified: !!input.gps_verified,
+      gps_distance_m: typeof input.gps_distance_m === 'number' ? input.gps_distance_m : null,
+      masked_member_no: !!input.masked_member_no,
+      note: String(input.note || '').trim().slice(0, 500),
+      created_at: nowIso,
+      created_at_ms: nowMs,
+      updated_at: nowIso
+    };
+    const ref = await addDoc(collection(db, 'forum_posts'), payload);
+    return { post: { ...payload, id: ref.id }, sameDealCount: rank, tokenReward };
+  },
+
+  async toggleConfirm(postId) {
+    if (useLocalCommunity()) {
+      const uid = this.currentUid() || currentLocalUid();
+      return localCommunity().toggleConfirm(uid, postId);
+    }
+    const u = await requireUser();
+    const postRef = doc(db, 'forum_posts', postId);
+    const confRef = doc(db, 'forum_posts', postId, 'confirmations', u.uid);
+    return runTransaction(db, async (tx) => {
+      const [postSnap, confSnap] = await Promise.all([tx.get(postRef), tx.get(confRef)]);
+      if (!postSnap.exists()) throw new Error('帖子不存在');
+      const cur = Number(postSnap.data().confirm_count || 1);
+      const nowIso = nowISO();
+      if (confSnap.exists()) {
+        const next = Math.max(1, cur - 1);
+        tx.delete(confRef);
+        tx.update(postRef, { confirm_count: next, updated_at: nowIso });
+        return { confirmed: false, confirm_count: next };
+      } else {
+        const next = cur + 1;
+        tx.set(confRef, { uid: u.uid, created_at: nowIso });
+        tx.update(postRef, { confirm_count: next, updated_at: nowIso });
+        return { confirmed: true, confirm_count: next };
+      }
+    });
+  },
+
+  async hasConfirmed(postId) {
+    if (useLocalCommunity()) {
+      const uid = this.currentUid();
+      return uid ? localCommunity().hasConfirmed(uid, postId) : false;
+    }
+    const u = (await ready) || auth.currentUser;
+    if (!u) return false;
+    const snap = await getDoc(doc(db, 'forum_posts', postId, 'confirmations', u.uid));
+    return snap.exists();
+  },
+
+  async listComments(postId) {
+    if (useLocalCommunity()) return localCommunity().listComments(postId);
+    const snap = await getDocs(query(collection(db, 'forum_posts', postId, 'comments'), orderBy('created_at_ms', 'asc'), limit(100)));
+    return snap.docs.map(d => ({ ...d.data(), id: d.id }));
+  },
+
+  async addComment(postId, nickname, text) {
+    if (useLocalCommunity()) {
+      const uid = this.currentUid() || currentLocalUid();
+      return localCommunity().addComment(uid, postId, nickname, text);
+    }
+    const u = await requireUser();
+    const nowMs = Date.now();
+    const payload = {
+      uid: u.uid,
+      nickname: String(nickname || '匿名邻友').slice(0, 20),
+      text: String(text || '').trim().slice(0, 300),
+      created_at: nowISO(),
+      created_at_ms: nowMs
+    };
+    const ref = await addDoc(collection(db, 'forum_posts', postId, 'comments'), payload);
+    return { ...payload, id: ref.id };
+  },
+
+  async deletePost(postId) {
+    if (useLocalCommunity()) {
+      const uid = this.currentUid() || currentLocalUid();
+      return localCommunity().deletePost(uid, postId);
+    }
+    await requireUser();
+    await deleteDoc(doc(db, 'forum_posts', String(postId)));
+  }
+};
+
 window.Cloud = {
   ready, requireUser,
   user: () => auth.currentUser,
   logout: () => signOut(auth),
-  // 小票：商品明细（含每件的折扣、环保费、押金）嵌在 items 数组里
+  community,
   async receiptsAll() { return (await listMine('receipts')).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))); },
   async receiptAdd(rec) {
     const u = await requireUser();
@@ -113,7 +354,6 @@ window.Cloud = {
     const ref = await addDoc(collection(db, 'receipts'), r); return ref.id;
   },
   async receiptDelete(id) { await requireUser(); await deleteDoc(doc(db, 'receipts', String(id))); },
-  // 待购：只有商品代码、名称、价格
   async wishAll() { return (await listMine('wishlist')).filter(r => r.is_active !== false).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))); },
   async wishAdd(rec) {
     const u = await requireUser();

@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mini Cost · 社区</title>
+<link rel="stylesheet" href="./app-shell.css">
+<link rel="stylesheet" href="./community.css">
+<script src="./i18n.js"></script>
+<script src="./app-shell.js"></script>
+<script src="./community-core.js"></script>
+<script src="./receipt-mask.js"></script>
+<script type="module" src="./firebase-app.js"></script>
+</head>
+<body class="shell">
+<main>
+  <section id="communityView" class="view">
+    <div class="appbar">
+      <h1 data-i18n>社区</h1>
+      <div class="comm-head-actions">
+        <button type="button" id="nickBtn" class="nick-pill" aria-label="昵称">设置昵称</button>
+        <button type="button" id="refreshFeedBtn" class="icon-btn" title="刷新" aria-label="刷新">↻</button>
+      </div>
+    </div>
+
+    <!-- Top horizontal scrollable channel tabs -->
+    <div id="channelBar" class="channel-bar" role="tablist" aria-label="门店频道"></div>
+
+    <!-- Pull-to-refresh indicator -->
+    <div id="ptrBar" class="ptr-bar" aria-live="polite">下拉刷新</div>
+
+    <!-- Active channel summary -->
+    <div id="channelNotice" class="channel-notice" style="display:none"></div>
+
+    <!-- Instagram-style waterfall feed -->
+    <div id="waterfall" class="waterfall" aria-live="polite"></div>
+
+    <!-- Infinite scroll / load more -->
+    <div id="loadMoreWrap" class="loadmore-wrap">
+      <button type="button" id="loadMoreBtn" class="loadmore-btn" style="display:none">加载更多</button>
+      <div id="loadMoreEnd" class="loadmore-end" style="display:none"></div>
+    </div>
+    <div id="scrollSentinel" style="height:1px"></div>
+  </section>
+</main>
+
+<!-- Bottom-right FAB -->
+<button type="button" id="fabPostBtn" class="comm-fab" aria-label="发帖">＋ 发帖</button>
+
+<!-- Nickname Registration / Update Sheet -->
+<div id="nickSheet" class="comm-sheet" role="dialog" aria-modal="true" aria-labelledby="nickSheetTitle">
+  <div class="comm-sheet-card">
+    <div class="comm-sheet-head">
+      <h2 id="nickSheetTitle">设置社区昵称</h2>
+      <button type="button" class="comm-close" data-close-comm="nickSheet" aria-label="关闭">×</button>
+    </div>
+    <p style="margin:0 0 10px;font-size:14px;color:#5b6570">社区默认匿名，只显示您的昵称（全局唯一，可随时修改，2–20 字，请勿填邮箱）。</p>
+    <div class="cform-row">
+      <label for="nickInput">昵称</label>
+      <input id="nickInput" class="cinput" type="text" maxlength="20" autocomplete="off" placeholder="例如：高贵林省钱达人">
+    </div>
+    <div id="nickMsg" class="cmsg" role="status"></div>
+    <button type="button" id="nickSaveBtn" class="cbtn pri">保存昵称</button>
+  </div>
+</div>
+
+<!-- Post Composer Sheet (Forum Post + Price-Adjustment Share Draft) -->
+<div id="composeSheet" class="comm-sheet" role="dialog" aria-modal="true" aria-labelledby="composeTitle">
+  <div class="comm-sheet-card">
+    <div class="comm-sheet-head">
+      <h2 id="composeTitle">发布社区实拍</h2>
+      <button type="button" class="comm-close" data-close-comm="composeSheet" aria-label="关闭">×</button>
+    </div>
+
+    <div class="cform-row">
+      <label>门店频道 &amp; 来源</label>
+      <div class="cform-grid2">
+        <select id="postStore" class="cinput">
+          <option value="255">255 高贵林 Ottawa 街</option>
+        </select>
+        <select id="postSource" class="cinput">
+          <option value="论坛实拍">论坛实拍</option>
+          <option value="调价分享">调价分享</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="cform-grid2">
+      <div class="cform-row">
+        <label for="postCode">品号 *</label>
+        <input id="postCode" class="cinput" type="text" inputmode="numeric" placeholder="例如 2392786">
+      </div>
+      <div class="cform-row">
+        <label for="postUntil">折扣期限</label>
+        <input id="postUntil" class="cinput" type="text" placeholder="例如 2026-12-31">
+      </div>
+    </div>
+
+    <div class="cform-row">
+      <label for="postName">品名 *</label>
+      <input id="postName" class="cinput" type="text" maxlength="120" placeholder="例如 KIRKLAND 芝士披萨">
+    </div>
+
+    <div class="cform-grid2">
+      <div class="cform-row">
+        <label for="postOrig">原价 $ *</label>
+        <input id="postOrig" class="cinput" type="number" step="0.01" min="0" inputmode="decimal" placeholder="18.99">
+      </div>
+      <div class="cform-row">
+        <label for="postCurr">现价 $ *</label>
+        <input id="postCurr" class="cinput" type="number" step="0.01" min="0" inputmode="decimal" placeholder="13.99">
+      </div>
+    </div>
+
+    <div class="cform-grid2">
+      <div class="cform-row">
+        <label for="postDisc">折扣额 $</label>
+        <input id="postDisc" class="cinput" type="number" step="0.01" min="0" inputmode="decimal" placeholder="自动计算">
+      </div>
+      <div class="cform-row">
+        <label for="postSaved">已省金额 $</label>
+        <input id="postSaved" class="cinput" type="number" step="0.01" min="0" inputmode="decimal" placeholder="调价已省">
+      </div>
+    </div>
+
+    <div class="cform-row">
+      <label for="postPhotoInput">小票 / 价签照片（自动打码会员号）</label>
+      <input id="postPhotoInput" class="cinput" type="file" accept="image/*">
+      <div id="postPhotoPreview" class="photo-preview-box" style="display:none">
+        <img id="postPhotoImg" alt="已打码预览图">
+        <div id="postMaskBadge" class="mask-tag">🔒 会员号已自动打码</div>
+      </div>
+    </div>
+
+    <div class="cform-row">
+      <label for="postNote">补充说明（可选）</label>
+      <input id="postNote" class="cinput" type="text" maxlength="500" placeholder="例如：冷冻区第 3 排货很足">
+    </div>
+
+    <div id="composeMsg" class="cmsg" role="status"></div>
+    <button type="button" id="submitPostBtn" class="cbtn pri">发布到 255 高贵林频道</button>
+  </div>
+</div>
+
+<!-- Post Detail & Comments Sheet -->
+<div id="detailSheet" class="comm-sheet" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+  <div class="comm-sheet-card">
+    <div class="comm-sheet-head">
+      <h2 id="detailTitle">帖子详情</h2>
+      <button type="button" class="comm-close" data-close-comm="detailSheet" aria-label="关闭">×</button>
+    </div>
+    <div id="detailContent"></div>
+  </div>
+</div>
+
+<script src="./community-ui.js"></script>
+</body>
+</html>

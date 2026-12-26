@@ -1,12 +1,153 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model (Mini Cost v3 Community Edition)
+    // ===============================================================
+    //
+    // Existing collections (unchanged):
+    //   - users/{uid} (+ subcollections): private user space, own uid only
+    //   - receipts/{id}: user receipts (userId == auth.uid)
+    //   - wishlist/{id}: user wishlist (userId == auth.uid)
+    //   - admin_metrics, admin_activity, admin_config, discounts_master,
+    //     catalog_master, discrepancy_samples: owner admin whitelist only
+    //
+    // New v3 collections:
+    //   1. nicknames/{normKey}
+    //      Document ID: normalized lowercase trimmed nickname (global uniqueness lock)
+    //      Fields (NO PII):
+    //        - uid: string (required, immutable, == request.auth.uid)
+    //        - display_name: string (required, 2..20 chars, no '@')
+    //        - norm_key: string (required, immutable, == normKey, 2..20 chars)
+    //        - created_at: timestamp | string<=40 (required, immutable)
+    //        - updated_at: timestamp | string<=40 (required)
+    //
+    //   2. forum_posts/{postId}
+    //      Unified multi-channel feed table (store_id distinguishes 8 channels)
+    //      Fields (NO PII, anonymous nickname only):
+    //        - uid: string (required, immutable, == request.auth.uid)
+    //        - nickname: string (required, 2..20 chars, no '@')
+    //        - store_id: string (required, enum of 8 channel IDs)
+    //        - item_code: string (required, 1..20 chars)
+    //        - item_name: string (required, 1..120 chars)
+    //        - original_price: number (required, 0..99999)
+    //        - current_price: number (required, 0..99999)
+    //        - discount_amount: number (required, 0..99999)
+    //        - saved_amount: number | null (optional, 0..99999)
+    //        - sale_until: string (required, 0..32 chars)
+    //        - photo_data: string | null (optional, <= 350000 chars)
+    //        - photo_hash: string | null (optional, <= 128 chars)
+    //        - source: string (required, '论坛实拍' | '调价分享')
+    //        - dedup_key: string (required, 1..100 chars)
+    //        - confirm_count: number (required, 1..100000; == 1 on create)
+    //        - token_reward: number | null (optional, 0..10)
+    //        - gps_verified: bool (required)
+    //        - gps_distance_m: number | null (optional, 0..50000000)
+    //        - masked_member_no: bool (optional)
+    //        - note: string | null (optional, <= 500 chars)
+    //        - created_at: timestamp | string<=40 (required, immutable)
+    //        - created_at_ms: number (required, > 0, immutable)
+    //        - updated_at: timestamp | string<=40 (optional)
+    //
+    //   2a. forum_posts/{postId}/confirmations/{confirmUid}
+    //      Tracks per-user confirmation to prevent replay/inflation
+    //   2b. forum_posts/{postId}/comments/{commentId}
+    //      Post comments (uid, nickname, text 1..300, created_at, created_at_ms)
+    // ===============================================================
+
     function signedIn() { return request.auth != null; }
     function isOwnerAdmin() {
       return signedIn() && request.auth.token.email == 'amycai1973@gmail.com' && request.auth.token.email_verified == true;
     }
     function ownsExisting() { return signedIn() && resource.data.userId == request.auth.uid; }
     function ownsNew() { return signedIn() && request.resource.data.userId == request.auth.uid; }
+
+    function isTimeVal(v) {
+      return v is timestamp || (v is string && v.size() >= 8 && v.size() <= 40);
+    }
+    function isValidPrice(v) {
+      return v is number && v >= 0 && v <= 99999;
+    }
+    function isValidStoreId(s) {
+      return s is string && s in ['552', 'bridgeport', '548', 'brighton', '255', 'surrey', 'langley', 'newwest'];
+    }
+    function isValidNickname(data, normKey) {
+      return data.keys().hasOnly(['uid', 'display_name', 'norm_key', 'created_at', 'updated_at']) &&
+             data.keys().hasAll(['uid', 'display_name', 'norm_key', 'created_at', 'updated_at']) &&
+             data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.display_name is string && data.display_name.size() >= 2 && data.display_name.size() <= 20 &&
+             !data.display_name.matches('.*@.*') &&
+             data.norm_key is string && data.norm_key == normKey &&
+             data.norm_key.size() >= 2 && data.norm_key.size() <= 20 &&
+             isTimeVal(data.created_at) &&
+             isTimeVal(data.updated_at);
+    }
+    function isValidForumPost(data) {
+      return data.keys().hasOnly([
+               'uid', 'nickname', 'store_id', 'item_code', 'item_name',
+               'original_price', 'current_price', 'discount_amount', 'saved_amount',
+               'sale_until', 'photo_data', 'photo_hash', 'source', 'dedup_key',
+               'confirm_count', 'token_reward', 'gps_verified', 'gps_distance_m',
+               'masked_member_no', 'note', 'created_at', 'created_at_ms', 'updated_at'
+             ]) &&
+             data.keys().hasAll([
+               'uid', 'nickname', 'store_id', 'item_code', 'item_name',
+               'original_price', 'current_price', 'discount_amount', 'sale_until',
+               'source', 'dedup_key', 'confirm_count', 'gps_verified',
+               'created_at', 'created_at_ms'
+             ]) &&
+             data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 20 &&
+             !data.nickname.matches('.*@.*') &&
+             isValidStoreId(data.store_id) &&
+             data.item_code is string && data.item_code.size() >= 1 && data.item_code.size() <= 20 &&
+             data.item_name is string && data.item_name.size() >= 1 && data.item_name.size() <= 120 &&
+             isValidPrice(data.original_price) &&
+             isValidPrice(data.current_price) &&
+             isValidPrice(data.discount_amount) &&
+             (!('saved_amount' in data) || data.saved_amount == null || isValidPrice(data.saved_amount)) &&
+             data.sale_until is string && data.sale_until.size() <= 32 &&
+             (!('photo_data' in data) || data.photo_data == null || (data.photo_data is string && data.photo_data.size() <= 350000)) &&
+             (!('photo_hash' in data) || data.photo_hash == null || (data.photo_hash is string && data.photo_hash.size() <= 128)) &&
+             data.source in ['论坛实拍', '调价分享'] &&
+             data.dedup_key is string && data.dedup_key.size() >= 1 && data.dedup_key.size() <= 100 &&
+             data.confirm_count is number && data.confirm_count >= 1 && data.confirm_count <= 100000 &&
+             (!('token_reward' in data) || data.token_reward == null || (data.token_reward is number && data.token_reward >= 0 && data.token_reward <= 10)) &&
+             data.gps_verified is bool &&
+             (!('gps_distance_m' in data) || data.gps_distance_m == null || (data.gps_distance_m is number && data.gps_distance_m >= 0 && data.gps_distance_m <= 50000000)) &&
+             (!('masked_member_no' in data) || data.masked_member_no is bool) &&
+             (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 500)) &&
+             isTimeVal(data.created_at) &&
+             data.created_at_ms is number && data.created_at_ms > 0 &&
+             (!('updated_at' in data) || data.updated_at == null || isTimeVal(data.updated_at));
+    }
+    function isValidConfirmCounterUpdate(postId) {
+      let changed = request.resource.data.diff(resource.data).affectedKeys();
+      let confirmPath = /databases/$(database)/documents/forum_posts/$(postId)/confirmations/$(request.auth.uid);
+      return changed.hasOnly(['confirm_count', 'updated_at']) &&
+             changed.hasAll(['confirm_count']) &&
+             request.resource.data.confirm_count is number &&
+             (!('updated_at' in request.resource.data) || request.resource.data.updated_at == null || isTimeVal(request.resource.data.updated_at)) &&
+             (
+               (request.resource.data.confirm_count == resource.data.confirm_count + 1 &&
+                !exists(confirmPath) &&
+                existsAfter(confirmPath)) ||
+               (request.resource.data.confirm_count == resource.data.confirm_count - 1 &&
+                request.resource.data.confirm_count >= 1 &&
+                exists(confirmPath) &&
+                !existsAfter(confirmPath))
+             );
+    }
+    function isValidForumComment(data) {
+      return data.keys().hasOnly(['uid', 'nickname', 'text', 'created_at', 'created_at_ms']) &&
+             data.keys().hasAll(['uid', 'nickname', 'text', 'created_at', 'created_at_ms']) &&
+             data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.nickname is string && data.nickname.size() >= 2 && data.nickname.size() <= 20 &&
+             !data.nickname.matches('.*@.*') &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 300 &&
+             isTimeVal(data.created_at) &&
+             data.created_at_ms is number && data.created_at_ms > 0;
+    }
 
     // Customer personal space: strictly own uid only
     match /users/{uid} {
@@ -26,6 +167,61 @@ service cloud.firestore {
       allow create: if ownsNew() && request.resource.data.keys().hasOnly(
         ['userId','item_code','item_name','price','source','created_at','is_active']);
       allow update: if ownsExisting() && ownsNew();
+    }
+
+    // Mini Cost v3 Community: globally unique nicknames (doc ID = normalized nickname)
+    match /nicknames/{normKey} {
+      allow read: if signedIn();
+      allow create: if signedIn() &&
+                       request.resource.data.uid == request.auth.uid &&
+                       isValidNickname(request.resource.data, normKey);
+      allow update: if signedIn() &&
+                       resource.data.uid == request.auth.uid &&
+                       request.resource.data.uid == resource.data.uid &&
+                       request.resource.data.norm_key == resource.data.norm_key &&
+                       request.resource.data.created_at == resource.data.created_at &&
+                       isValidNickname(request.resource.data, normKey);
+      allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isOwnerAdmin());
+    }
+
+    // Mini Cost v3 Community: unified forum_posts collection (filtered by store_id)
+    match /forum_posts/{postId} {
+      allow read: if signedIn();
+      allow create: if signedIn() &&
+                       request.resource.data.uid == request.auth.uid &&
+                       request.resource.data.confirm_count == 1 &&
+                       isValidForumPost(request.resource.data);
+      allow update: if signedIn() && (
+                       (resource.data.uid == request.auth.uid &&
+                        request.resource.data.uid == resource.data.uid &&
+                        request.resource.data.created_at == resource.data.created_at &&
+                        request.resource.data.created_at_ms == resource.data.created_at_ms &&
+                        request.resource.data.confirm_count == resource.data.confirm_count &&
+                        isValidForumPost(request.resource.data)) ||
+                       isValidConfirmCounterUpdate(postId) ||
+                       isOwnerAdmin()
+                     );
+      allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isOwnerAdmin());
+
+      match /confirmations/{confirmUid} {
+        allow read: if signedIn();
+        allow create: if signedIn() &&
+                         request.auth.uid == confirmUid &&
+                         request.resource.data.keys().hasOnly(['uid', 'created_at']) &&
+                         request.resource.data.uid == request.auth.uid &&
+                         isTimeVal(request.resource.data.created_at);
+        allow update: if false;
+        allow delete: if signedIn() && (request.auth.uid == confirmUid || isOwnerAdmin());
+      }
+
+      match /comments/{commentId} {
+        allow read: if signedIn();
+        allow create: if signedIn() &&
+                         request.resource.data.uid == request.auth.uid &&
+                         isValidForumComment(request.resource.data);
+        allow update: if false;
+        allow delete: if signedIn() && (resource.data.uid == request.auth.uid || isOwnerAdmin());
+      }
     }
 
     // Owner Admin collections: hard-blocked unless authenticated as owner whitelist email
