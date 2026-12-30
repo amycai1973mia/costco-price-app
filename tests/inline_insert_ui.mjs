@@ -41,10 +41,9 @@ const order1 = await page.evaluate(() => [...document.querySelectorAll('#items t
 const idxSel = order1.findIndex(x => x.includes('695035'));
 ok(order1[idxSel+1] && order1[idxSel+1].startsWith('inlinebar'), '快捷条紧贴选中行下方: ' + order1.join(' | '));
 
-const itemBtn = await page.locator('#addItemBtn').innerText();
-const feeBtn = await page.locator('#addFeeBtn').innerText();
-ok(itemBtn.includes('在 695035 下方加一行商品'), '底部商品按钮联动: ' + itemBtn);
-ok(feeBtn.includes('给 695035 加一行费用'), '底部费用按钮联动: ' + feeBtn);
+ok(await page.locator('#addItemBtn').count() === 1 && !(await page.locator('#addItemBtn').isVisible()), '有商品时不显示底部「加一行商品」');
+ok(await page.locator('#addFeeBtn').count() === 0, '底部「加一行费用」已去掉');
+ok(await page.locator('tr.inlinebar').count() === 1, '同一时间只显示一组快捷条');
 
 await page.locator('tr.inlinebar .ins-fee').click();
 await page.locator('#items .f-fee-amount').last().fill('0.15');
@@ -88,17 +87,45 @@ ok(focused, '新商品行聚焦货号框');
 const newSelected = await page.locator('#items tr.itemrow.row-selected .f-code').inputValue();
 ok(newSelected === '', '新插入商品成为选中行');
 
-await page.locator('#items tr.itemrow .f-code').nth(1).click();
-await page.locator('#addFeeBtn').click();
+// 点折扣行 / 费用行：快捷条出现在它所属商品的下面
+await page.locator('#items tr.discrow .f-discount').first().click();
 await page.waitForTimeout(100);
-const codesAfterBottom = await page.evaluate(() => [...document.querySelectorAll('#items tr')].map(tr => tr.classList.contains('itemrow') ? 'item:' + tr.querySelector('.f-code').value : (tr.classList.contains('feerow') ? 'fee' : (tr.classList.contains('discrow') ? 'disc' : 'bar'))));
-const m = codesAfterBottom.indexOf('item:695035');
-ok(codesAfterBottom[m+1] !== 'item:333333' && codesAfterBottom.lastIndexOf('fee') < codesAfterBottom.indexOf('item:333333'), '底部费用按钮也插在 695035 下方: ' + codesAfterBottom.join(' | '));
+const ownerSel = await page.evaluate(() => { const sel = document.querySelector('#items tr.itemrow.row-selected .f-code'); return sel ? sel.value : null; });
+ok(ownerSel === '695035', '点折扣行选中所属商品 695035: ' + ownerSel);
+await page.locator('#items tr.feerow .f-fee-amount').first().click();
+await page.waitForTimeout(100);
+const feeSeq = await page.evaluate(() => [...document.querySelectorAll('#items tr')].map(tr => tr.classList.contains('itemrow') ? 'item:' + tr.querySelector('.f-code').value : (tr.classList.contains('feerow') ? 'fee' : (tr.classList.contains('discrow') ? 'disc' : 'bar'))));
+const fm = feeSeq.indexOf('item:695035');
+const barIdx = feeSeq.indexOf('bar');
+ok(await page.locator('tr.inlinebar').count() === 1 && barIdx > fm && barIdx < feeSeq.indexOf('item:333333'), '点费用行后快捷条在所属商品 695035 一组的下面: ' + feeSeq.join(' | '));
+const dIdx = feeSeq.indexOf('disc');
+ok(dIdx > fm && feeSeq.indexOf('fee') > dIdx, '折扣行排在费用行前面（与小票顺序一致）: ' + feeSeq.join(' | '));
+
+// 换到另一行，快捷条跟过去
+await page.locator('#items tr.itemrow .f-code').nth(0).click();
+await page.waitForTimeout(100);
+const movedSel = await page.locator('#items tr.itemrow.row-selected .f-code').inputValue();
+ok(movedSel === '111111' && await page.locator('tr.inlinebar').count() === 1, '换到第一行后只剩一组快捷条并跟随: ' + movedSel);
+
+// 手机上：输入框失焦后点快捷条按钮仍有效
+await page.evaluate(() => document.activeElement && document.activeElement.blur());
+await page.locator('tr.inlinebar .ins-fee').tap().catch(async () => { await page.locator('tr.inlinebar .ins-fee').click(); });
+await page.waitForTimeout(100);
+ok(await page.locator('#items tr.feerow').count() >= 3, '失焦后点「+ 环保费/押金」仍能加一行: ' + await page.locator('#items tr.feerow').count());
 
 await page.locator('h2', { hasText: '商品' }).click();
 await page.waitForTimeout(100);
 ok(await page.locator('tr.inlinebar').count() === 0, '点空白处取消选中');
-ok((await page.locator('#addItemBtn').innerText()).includes('加一行商品') && !(await page.locator('#addItemBtn').innerText()).includes('695035'), '取消选中后底部按钮恢复原文案');
+ok(!(await page.locator('#addItemBtn').isVisible()), '有商品时底部仍不显示「加一行商品」');
+
+// 删光所有商品后，才显示一个「+ 加一行商品」
+await page.evaluate(() => { document.querySelectorAll('#items tr.itemrow .rowdelbtn').forEach(b => b.click()); });
+await page.waitForTimeout(100);
+ok(await page.locator('#items tr.itemrow').count() === 0 && await page.locator('#addItemBtn').isVisible(), '没有商品时显示「+ 加一行商品」');
+await page.locator('#addItemBtn').click();
+await page.waitForTimeout(100);
+ok(await page.locator('#items tr.itemrow').count() === 1 && !(await page.locator('#addItemBtn').isVisible()), '点「+ 加一行商品」后新增一行并隐藏该按钮');
+ok(await page.locator('#undoDel').count() === 1, '保留「恢复刚删的一行」');
 
 ok(errors.length === 0, '零 JS 报错: ' + errors.join(' | '));
 await browser.close();

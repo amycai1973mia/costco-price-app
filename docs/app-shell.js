@@ -40,5 +40,17 @@ function closeSheet(id){ const s=document.getElementById(id); if(s) s.classList.
 document.addEventListener('click',e=>{ const w=e.target.classList&&e.target.classList.contains('sheetwrap')?e.target:null; if(w) w.classList.remove('open'); const c=e.target.closest&&e.target.closest('[data-close-sheet]'); if(c){ const sw=c.closest('.sheetwrap'); if(sw) sw.classList.remove('open'); } });
 let _tt=null;
 function toast(msg){ let t=document.getElementById('toast'); if(!t){ t=document.createElement('div'); t.id='toast'; t.className='toast'; t.setAttribute('role','status'); document.body.appendChild(t); } t.textContent=msg; t.classList.add('show'); clearTimeout(_tt); _tt=setTimeout(()=>t.classList.remove('show'),3500); }
-window.Shell={parseDate,daysLeft,deadline,fmtShort,fmtFull,fmtMonth,money,leftChip,esc,loadAdjustments,markAdjusted,tabbar,setActiveTab,openSheet,closeSheet,toast,onTab:null,beforeLeave:null};
+// 2026-12-29 醒目标志：等待调价 / 清仓 .97 / 已完成（各页面统一）
+function flagBadge(kind, opts){
+  opts = opts || {};
+  const map = {
+    adj:   ['flag-adj',   '⏳', '可能可调价'],
+    clear: ['flag-clear', '🏷️', '清仓 .97'],
+    done:  ['flag-done',  '✓', '已调价']
+  };
+  const m = map[kind] || map.adj;
+  const label = opts.label || m[2];
+  return '<span class="flag-badge '+m[0]+'" data-flag="'+kind+'"><span class="flag-ico" aria-hidden="true">'+m[1]+'</span>'+esc(T(label))+'</span>';
+}
+window.Shell={flagBadge,parseDate,daysLeft,deadline,fmtShort,fmtFull,fmtMonth,money,leftChip,esc,loadAdjustments,markAdjusted,tabbar,setActiveTab,openSheet,closeSheet,toast,onTab:null,beforeLeave:null};
 })();

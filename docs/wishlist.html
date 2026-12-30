@@ -151,6 +151,7 @@ $('wSearch').addEventListener('input',()=>renderQuery(true));
 async function renderQuery(useCache){
   const box=$('queryList');
   try{
+    await loadWishDiscounts();
     if(!useCache) _wCache=await wAll();
     const q=$('wSearch').value.trim().toLowerCase();
     let rows=_wCache.filter(r=>!q || [r.item_code,r.item_name,entryDateOf(r),r.price].some(x=>String(x??'').toLowerCase().includes(q)));
@@ -158,10 +159,31 @@ async function renderQuery(useCache){
     if(!rows.length){ box.innerHTML='<div class="cardx"><div class="empty">'+esc(_wCache.length?T('没有找到'):T('还没有待购商品，点「添加待购」开始'))+'</div></div>'; return; }
     const card=document.createElement('div'); card.className='cardx';
     rows.forEach(r=>{ const pv=priceNum(r); const row=document.createElement('div'); row.className='row';
-      const bits=priceBits(r); row.innerHTML='<div class="m"><div class="t">'+esc(r.item_name||T('（无名称）'))+'</div><div class="d">'+esc((r.item_code||T('无代码'))+' · '+(bits.length?bits.join(' · '):'—'))+'</div></div><div class="chev">›</div>';
+      const bits=priceBits(r); row.innerHTML='<div class="m"><div class="t">'+esc(r.item_name||T('（无名称）'))+'</div>'+wishFlagsHtml(r)+'<div class="d">'+esc((r.item_code||T('无代码'))+' · '+(bits.length?bits.join(' · '):'—'))+'</div></div><div class="chev">›</div>';
       row.addEventListener('click',()=>openItem(r)); card.appendChild(row); });
     box.innerHTML=''; box.appendChild(card);
   }catch(e){ box.innerHTML='<div class="cardx"><div class="empty warn">'+esc(T('读取失败：{e}',{e:(e.message||e)}))+'</div></div>'; }
+}
+// 2026-12-29 醒目标志：待购商品当前有效价格以 .97 结尾 → 清仓 .97；比记录价更低的有效折扣 → 可能可调价
+let _discSnap=null;
+async function loadWishDiscounts(){
+  if(_discSnap) return _discSnap;
+  try{ const res=await fetch('./discounts.json',{cache:'no-cache'}); if(res.ok){ const j=await res.json(); if(j&&Array.isArray(j.items)) _discSnap=j; } }catch(e){}
+  if(!_discSnap){ try{ for(const k of ['mc_discounts_cache_v1']){ if(true){ const o=JSON.parse(localStorage.getItem(k)||'null'); if(o&&Array.isArray(o.items)){ _discSnap=o; break; } } } }catch(e){} }
+  return _discSnap || {items:[]};
+}
+function wishToday(){ const d=new Date(); const p=n=>String(n).padStart(2,'0'); return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); }
+function wishValidDiscounts(code){
+  const td=wishToday(); code=String(code||'').trim(); if(!code||!_discSnap) return [];
+  return _discSnap.items.filter(d=>{ if(!d||d.status==='inactive'||String(d.item_code||'').trim()!==code) return false; const st=String(d.saleTo||'').slice(0,10), sf=String(d.saleFrom||'').slice(0,10); return !!st && st>=td && !(sf && sf>td); });
+}
+function wishFlagsHtml(r){
+  const list=wishValidDiscounts(r&&r.item_code); if(!list.length) return '';
+  const clear=list.some(d=>Number(d.salePrice)>0 && Number(d.salePrice).toFixed(2).endsWith('.97'));
+  const ref=priceNum(r);
+  const adj=ref!=null && list.some(d=>Number(d.salePrice) < ref-0.004 && !(Number(d.salePrice).toFixed(2).endsWith('.97')));
+  if(!clear && !adj) return '';
+  return '<div class="flag-line">'+(adj?Shell.flagBadge('adj'):'')+(clear?Shell.flagBadge('clear'):'')+'</div>';
 }
 let _item=null;
 function openItem(r){ _item=r; show('item'); renderItem(); }
@@ -181,7 +203,7 @@ function priceDetailHtml(r){
 }
 function renderItem(){ const r=_item; if(!r) return; const pv=priceNum(r);
   const kv=(k,v)=>'<div class="kv"><span>'+esc(T(k))+'</span><b>'+esc(v)+'</b></div>';
-  $('itemBody').innerHTML='<div class="cardx pad"><div class="row static" style="padding:0;min-height:0"><div class="m"><div class="t">'+esc(r.item_name||T('（无名称）'))+'</div></div></div><div style="margin-top:8px">'+kv('商品代码',r.item_code||T('无代码'))+priceDetailHtml(r)+kv('录入日期',entryDateOf(r))+kv('来源',T(SRC[r.source]||r.source||''))+'</div></div><div style="margin-top:16px"><button type="button" class="btnx danger" id="itemDel">'+esc(T('删除'))+'</button></div>';
+  $('itemBody').innerHTML='<div class="cardx pad"><div class="row static" style="padding:0;min-height:0"><div class="m"><div class="t">'+esc(r.item_name||T('（无名称）'))+'</div>'+wishFlagsHtml(r)+'</div></div><div style="margin-top:8px">'+kv('商品代码',r.item_code||T('无代码'))+priceDetailHtml(r)+kv('录入日期',entryDateOf(r))+kv('来源',T(SRC[r.source]||r.source||''))+'</div></div><div style="margin-top:16px"><button type="button" class="btnx danger" id="itemDel">'+esc(T('删除'))+'</button></div>';
   $('itemDel').addEventListener('click',async()=>{ if(confirm(T('确定从待购清单删除这一条吗？'))){ await wDelete(r.id); msg(T('已删除')); show('home'); } });
 }
 // 拍照/相册识别 -> 核对页（不点确认不保存）

@@ -335,7 +335,8 @@ const cmp=await page.locator('#sbCompare').innerText();
 const green=await bar.evaluate(el=>({ok:el.classList.contains('sb-ok'), color:getComputedStyle(el).color, match:el.dataset.match}));
 ok(green.ok && green.match==='pass' && /核对通过|printed total/.test(cmp), '合计与总额相符后变绿核对通过: '+cmp+' '+JSON.stringify(green));
 for (let i=0;i<5;i++){
-  await page.locator('#addItemBtn').click();
+  if (await page.locator('#addItemBtn').isVisible()) await page.locator('#addItemBtn').click();
+  else { const last = page.locator('#items tr.itemrow').last(); await last.locator('.f-name').click(); await page.locator('tr.inlinebar .ins-item').click(); }
   const rows=page.locator('#items tr.itemrow');
   const row=rows.nth(await rows.count()-1);
   await row.locator('.f-code').fill(String(669+i));

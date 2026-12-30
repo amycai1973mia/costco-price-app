@@ -157,6 +157,7 @@ body.shell .subtotalbar{position:static;bottom:auto}
 .adj-share-btn{background:#d6336c!important;color:#fff!important;border:1.5px solid #d6336c!important}
 .adj-share-btn[hidden]{display:none!important}
 .adj-status-pill{font-size:12px;color:#5b6570;font-weight:600}
+.adj-status-pill.is-done{display:inline-flex;align-items:center;background:#f1f3f5;color:#6b7280;border:1px solid #d5dce3;border-radius:999px;padding:2px 8px}
 .v3-draft-sheet{position:fixed;inset:0;z-index:70;background:rgba(15,23,42,.5);display:none;align-items:flex-end;justify-content:center}
 .v3-draft-sheet.open{display:flex}
 .v3-draft-card{width:100%;max-width:480px;max-height:90vh;overflow-y:auto;background:#fff;border-radius:20px 20px 0 0;padding:16px 16px 24px;box-sizing:border-box;font-size:15px}
@@ -187,7 +188,10 @@ table.items tr.discrow, table.items tr.feerow{margin-top:2px;padding:4px 0 4px;b
 tr.itemrow.row-selected{background:#e8f3ff!important;outline:2px solid #7eb6ea;outline-offset:-2px}
 tr.inlinebar td{padding:4px 2px 6px;background:#f4f9ff}
 .inline-actions{display:flex;gap:6px;align-items:center}
-.inline-actions button{flex:1;min-height:36px;border:1px solid #9ec3e6;background:#fff;color:#005daa;border-radius:10px;font-size:13px;font-weight:700;padding:4px 4px}
+.inline-actions button{flex:1;min-height:44px;border:1.5px solid #7eb0dd;background:#fff;color:#005daa;border-radius:10px;font-size:14px;font-weight:700;padding:6px 2px;touch-action:manipulation;white-space:nowrap}
+.inline-actions{scroll-margin-bottom:140px}
+tr.discrow.row-selected-sub td,tr.feerow.row-selected-sub td{outline:2px dashed #7eb6ea;outline-offset:-2px}
+#inlineHint{margin:8px 0 4px;color:#5b6570}
 .inline-actions .inline-close{flex:0 0 36px;color:#5b6570;border-color:#d0d7de}
 
 /* Mini Cost v2 styles */
@@ -205,6 +209,10 @@ tr.inlinebar td{padding:4px 2px 6px;background:#f4f9ff}
 .v2-toggle{display:inline-flex;align-items:center;gap:6px;min-height:44px;min-width:44px;padding:6px 8px;font-size:13.5px;font-weight:600;color:#334155;cursor:pointer}
 #receiptView #recordsCard,#receiptView #historyResultCard{padding-bottom:96px}
 .v2-toggle input{width:18px;height:18px;accent-color:#005daa}
+.clearance-note{padding:10px 14px;font-size:14px;color:#5b6570;border-top:1px solid #eef1f4}
+.clearance-count{padding:8px 14px 0;font-size:14px;color:#5b6570;font-weight:600}
+.clearance-price{color:#6a1b9a;font-size:17px}
+.row.more.clearance-more{cursor:pointer}
 .v2-photo-mgmt{margin-top:14px;margin-bottom:76px;font-size:14px;color:#475569}
 .v2-photo-mgmt .rowline{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .v2-photo-mgmt .cleanbtn{width:auto;margin:0;padding:7px 12px;font-size:13.5px;border-radius:10px;background:#fff;color:#b00020;border:1px solid #fca5a5}
@@ -233,6 +241,11 @@ tr.inlinebar td{padding:4px 2px 6px;background:#f4f9ff}
     <label class="v2-toggle"><input type="checkbox" id="frequentDealsToggle" checked><span id="frequentToggleLabel" data-i18n>已开启</span></label>
   </div>
   <div class="cardx" id="frequentDealsList"><div class="empty" data-i18n>读取中…</div></div>
+  <div class="sec v2-sec-row" id="clearanceSec">
+    <span data-i18n>.97 清仓价</span>
+    <label class="v2-toggle"><input type="checkbox" id="clearanceToggle" checked><span id="clearanceToggleLabel" data-i18n>已开启</span></label>
+  </div>
+  <div class="cardx" id="clearanceList"><div class="empty" data-i18n>读取中…</div></div>
   <div class="sec" data-i18n>调价期（30 天内）</div>
   <div class="cardx" id="adjWindow"><div class="empty" data-i18n>读取中…</div></div>
 </section>
@@ -319,8 +332,8 @@ tr.inlinebar td{padding:4px 2px 6px;background:#f4f9ff}
   <p class="small" id="codeFirstHint" data-i18n>请重点核对货号 / 项目号码。商品名称如果识别错了，可以略过，不影响保存。</p>
   <table class="items"><thead><tr><th data-i18n>代码</th><th data-i18n>金额 $</th><th data-i18n>名称</th><th></th></tr></thead><tbody id="items"></tbody></table>
   <div id="undoBox"><button type="button" id="undoDel" data-i18n>↩ 恢复刚删的一行</button></div>
-  <button type="button" id="addItemBtn" class="addbtn" data-i18n>＋ 加一行商品</button>
-  <button type="button" id="addFeeBtn" class="addbtn" data-i18n>＋ 加一行费用（环保费 / 押金）</button>
+  <button type="button" id="addItemBtn" class="addbtn" data-i18n style="display:none">＋ 加一行商品</button>
+  <p class="small" id="inlineHint" data-i18n>点一下某一行，那一行下面会出现「+ 折扣」「+ 环保费/押金」「+ 下方插商品」。</p>
   <h2 class="h2x" data-i18n>件数 · 小计 · 税 · 总计</h2>
   <table>
     <tr><th data-i18n>件数</th><td><input class="field" id="countInput" inputmode="numeric" type="text" autocomplete="off" readonly></td></tr>
@@ -787,16 +800,19 @@ function createItemRow(it){
         confirmBtn.classList.add('is-shared');
         confirmBtn.textContent = '✓ ' + T('已分享到论坛');
         statusLbl.textContent = '状态：已分享';
+        statusLbl.classList.add('is-done');
         shareBtn.hidden = false;
         shareBtn.textContent = '📤 ' + T('分享到论坛');
       } else if(st === 'confirmed'){
         confirmBtn.classList.add('is-confirmed');
         confirmBtn.textContent = '✓ ' + T('已确认调价');
         statusLbl.textContent = '状态：已确认';
+        statusLbl.classList.add('is-done');
         shareBtn.hidden = false;
       } else {
         confirmBtn.textContent = '🏷️ ' + T('确认调价');
         statusLbl.textContent = '状态：未确认';
+        statusLbl.classList.remove('is-done');
         shareBtn.hidden = true;
       }
     }
@@ -1014,7 +1030,8 @@ function refreshAmountAfterRowEdit(){
   return null;
 }
 function refreshCountAfterRowEdit(){
-  if(_selectedItem && !_selectedItem.isConnected){ _selectedItem=null; removeInlineBar(); syncBottomInsertLabels(); }
+  if(_selectedItem && !_selectedItem.isConnected){ _selectedItem=null; removeInlineBar(); }
+  syncEmptyAddButton();
   refreshAmountAfterRowEdit();
   const n=document.querySelectorAll('#items tr.itemrow').length;
   const ci=$('countInput'); if(ci) ci.value=n;
@@ -1070,9 +1087,11 @@ function adjByReceipt(){ const m=new Map(); for(const a of Shell.loadAdjustments
 function sortRecs(all){ return all.slice().sort((a,b)=>{ const x=recDate(a),y=recDate(b); if(x&&y&&x-y) return y-x; if(x&&!y) return -1; if(y&&!x) return 1; return String(b.created_at).localeCompare(String(a.created_at)); }); }
 function receiptRow(rec,adjMap){
   const d=recDate(rec), adj=adjMap.get(String(rec.id));
-  const chip=adj&&adj.length?'<span class="chip yellow">'+esc(T('可能可调价'))+'</span>':Shell.leftChip(rec.purchase_date);
+  const hasAdj=!!(adj&&adj.length);
+  const chip=hasAdj?'':Shell.leftChip(rec.purchase_date);
+  const flag=hasAdj?'<div class="flag-line">'+Shell.flagBadge('adj')+'</div>':'';
   const row=document.createElement('div'); row.className='row'; row.dataset.id=rec.id;
-  row.innerHTML='<div class="m"><div class="t">'+esc((d?Shell.fmtShort(d):T('日期没填'))+' · #'+(rec.store_code||'—'))+'</div><div class="d">'+esc(T('{n} 件',{n:recCount(rec)}))+'</div></div><div class="r"><div class="amt">'+esc(Shell.money(rec.total))+'</div>'+chip+'</div><div class="chev">›</div>';
+  row.innerHTML='<div class="m"><div class="t">'+esc((d?Shell.fmtShort(d):T('日期没填'))+' · #'+(rec.store_code||'—'))+'</div>'+flag+'<div class="d">'+esc(T('{n} 件',{n:recCount(rec)}))+'</div></div><div class="r"><div class="amt">'+esc(Shell.money(rec.total))+'</div>'+chip+'</div><div class="chev">›</div>';
   row.addEventListener('click',()=>openDetail(rec.id));
   return row;
 }
@@ -1116,7 +1135,7 @@ function renderDetail(){
     if(Array.isArray(it.discounts)&&it.discounts.length) subs+=it.discounts.map(x=>'<div class="sub disc">↳ '+esc(T('折扣'))+' '+esc(x.code||'')+(x.ref?' /'+esc(x.ref):'')+' -$'+Number(x.amount).toFixed(2)+'</div>').join('');
     else if(it.discount!==''&&it.discount!==undefined&&it.discount!==null&&Number(it.discount)) subs+='<div class="sub disc">↳ '+esc(T('折扣'))+' -$'+Math.abs(Number(it.discount)).toFixed(2)+'</div>';
     subs+=(it.attached_fees||[]).map(f=>'<div class="sub fee">↳ '+esc(f.fee_name||'')+' '+money(f.amount)+'</div>').join('');
-    h+='<div class="item'+(hit?' hl':'')+'" data-idx="'+idx+'"><div class="m"><div class="code">'+esc(it.item_code||'')+'</div><div class="nm">'+esc(it.item_name||'')+'</div>'+subs+(hit?'<div class="chips"><span class="chip yellow">'+esc(T('可能可调价'))+'</span></div>':'')+'</div><div class="p">'+money(it.price)+'</div></div>';
+    h+='<div class="item'+(hit?' hl':'')+'" data-idx="'+idx+'"><div class="m"><div class="code">'+esc(it.item_code||'')+'</div><div class="nm">'+esc(it.item_name||'')+'</div>'+(hit?'<div class="flag-line">'+Shell.flagBadge('adj')+(String(hit.ending_label||'')==='清仓特价'?Shell.flagBadge('clear'):'')+'</div>':'')+subs+'</div><div class="p">'+money(it.price)+'</div></div>';
   });
   const hasAttached=items.some(it=>(it.attached_fees||[]).length);
   if(!hasAttached) h+=(rec.fees||[]).map(f=>'<div class="item"><div class="m"><div class="sub fee">'+esc(f.fee_name||'')+'</div></div><div class="p">'+money(f.amount)+'</div></div>').join('');
@@ -1147,23 +1166,18 @@ function groupEndNoBar(tr){
   return end;
 }
 function removeInlineBar(){ document.querySelectorAll('#items tr.inlinebar').forEach(el=>el.remove()); }
-function syncBottomInsertLabels(){
-  const itemBtn=$('addItemBtn'), feeBtn=$('addFeeBtn');
-  if(!itemBtn||!feeBtn) return;
-  if(_selectedItem && _selectedItem.isConnected){
-    const code=selectedCodeLabel(_selectedItem);
-    itemBtn.textContent=T('+ 在 {c} 下方加一行商品',{c:code});
-    feeBtn.textContent=T('+ 给 {c} 加一行费用（环保费 / 押金）',{c:code});
-  } else {
-    itemBtn.textContent=T('＋ 加一行商品');
-    feeBtn.textContent=T('＋ 加一行费用（环保费 / 押金）');
-  }
+function syncEmptyAddButton(){
+  const itemBtn=$('addItemBtn'); if(!itemBtn) return;
+  const n=document.querySelectorAll('#items tr.itemrow').length;
+  itemBtn.style.display = n ? 'none' : '';
+  const hint=$('inlineHint'); if(hint) hint.style.display = n ? '' : 'none';
 }
 function clearItemSelection(){
   if(_selectedItem) _selectedItem.classList.remove('row-selected');
   _selectedItem=null;
   removeInlineBar();
-  syncBottomInsertLabels();
+  markSelectedSubRowsSafe();
+  syncEmptyAddButton();
 }
 function placeInlineBar(){
   removeInlineBar();
@@ -1177,14 +1191,39 @@ function placeInlineBar(){
   bar.querySelector('.ins-fee').addEventListener('click',e=>{ e.stopPropagation(); insertFeeUnderSelected(); });
   bar.querySelector('.ins-item').addEventListener('click',e=>{ e.stopPropagation(); insertItemBelowSelected(); });
   bar.querySelector('.inline-close').addEventListener('click',e=>{ e.stopPropagation(); clearItemSelection(); });
+  // 手机上按钮不要因为输入框失焦而消失：按下时不移走焦点
+  bar.querySelectorAll('button').forEach(b=>b.addEventListener('pointerdown',e=>{ e.preventDefault(); }));
+  markSelectedSubRows();
+  keepInlineBarVisible();
 }
+function markSelectedSubRowsSafe(){ document.querySelectorAll('#items .row-selected-sub').forEach(el=>el.classList.remove('row-selected-sub')); }
+function markSelectedSubRows(){
+  markSelectedSubRowsSafe();
+  if(!_selectedItem || !_selectedItem.isConnected) return;
+  let nx=_selectedItem.nextElementSibling;
+  while(nx && (nx.classList.contains('discrow')||nx.classList.contains('feerow'))){ nx.classList.add('row-selected-sub'); nx=nx.nextElementSibling; }
+}
+function keepInlineBarVisible(){
+  const bar=document.querySelector('#items tr.inlinebar'); if(!bar) return;
+  setTimeout(()=>{
+    if(!bar.isConnected) return;
+    const vv=window.visualViewport;
+    const top=vv?vv.offsetTop:0, bottom=vv?(vv.offsetTop+vv.height):window.innerHeight;
+    const r=bar.getBoundingClientRect();
+    if(r.bottom>bottom-16 || r.top<top+56){
+      const target=top + (bottom-top)*0.45;
+      window.scrollBy({top: r.top - target, behavior:'smooth'});
+    }
+  }, 60);
+}
+if(window.visualViewport){ window.visualViewport.addEventListener('resize',()=>{ if(_selectedItem) keepInlineBarVisible(); }); }
 function selectItemRow(tr){
   if(!tr || !tr.classList.contains('itemrow')) return;
   if(_selectedItem && _selectedItem!==tr) _selectedItem.classList.remove('row-selected');
   _selectedItem=tr;
   tr.classList.add('row-selected');
   placeInlineBar();
-  syncBottomInsertLabels();
+  syncEmptyAddButton();
 }
 function insertDiscountUnderSelected(){
   if(!_selectedItem || !_selectedItem.isConnected) return;
@@ -1192,8 +1231,9 @@ function insertDiscountUnderSelected(){
   d.innerHTML='<td colspan="4"><div class="sub-line"><span class="disc-label">↳ '+T('折扣')+'<span class="dcode"></span></span><input class="field f-discount" inputmode="decimal" type="text" autocomplete="off" aria-label="'+T('折扣金额')+'"><button type="button" class="rowdelbtn" aria-label="'+T('删除这行')+'" title="'+T('删除这行')+'">×</button></div></td>';
   d.querySelector('.f-discount').addEventListener('input',()=>refreshCountAfterRowEdit());
   d.querySelector('.rowdelbtn').addEventListener('click',()=>{ d.remove(); refreshCountAfterRowEdit(); placeInlineBar(); });
-  const end=groupEndNoBar(_selectedItem);
-  end.parentNode.insertBefore(d, end.nextElementSibling);
+  let anchor=_selectedItem, nx=_selectedItem.nextElementSibling;
+  while(nx && nx.classList.contains('discrow')){ anchor=nx; nx=nx.nextElementSibling; }
+  anchor.parentNode.insertBefore(d, anchor.nextElementSibling);
   _selectedItem.dataset.hasDiscount='1';
   placeInlineBar();
   refreshCountAfterRowEdit();
@@ -1235,7 +1275,7 @@ function ownerItemOf(node){
 document.addEventListener('click',e=>{
   if(!e.target.closest || !e.target.closest('#result')) return;
   if(e.target.closest('.rowdelbtn')) return;
-  if(e.target.closest('tr.inlinebar') || e.target.closest('#addItemBtn') || e.target.closest('#addFeeBtn')) return;
+  if(e.target.closest('tr.inlinebar') || e.target.closest('#addItemBtn')) return;
   const row=e.target.closest('#items tr');
   const owner=row?ownerItemOf(row):null;
   if(owner){ selectItemRow(owner); return; }
@@ -1248,8 +1288,7 @@ document.addEventListener('focusin',e=>{
   if(owner) selectItemRow(owner);
 });
 
-$('addItemBtn').addEventListener('click',()=>{ if(_selectedItem && _selectedItem.isConnected){ insertItemBelowSelected(); return; } const tr=createItemRow({item_code:'',item_name:'',price:'',discount:'',manual:true}); refreshCountAfterRowEdit(); const c=tr&&tr.querySelector('.f-code'); if(c) c.focus(); });
-$('addFeeBtn').addEventListener('click',()=>{ if(_selectedItem && _selectedItem.isConnected){ insertFeeUnderSelected(); return; } const rows=[...document.querySelectorAll('#items tr.itemrow')]; const lastItem=rows[rows.length-1]; const anchor=lastItem?_groupEnd(lastItem):null; const tr=createFeeRow({fee_name:'',amount:'',manual:true},anchor); refreshCountAfterRowEdit(); const c=tr&&tr.querySelector('.f-fee-name'); if(c) c.focus(); });
+$('addItemBtn').addEventListener('click',()=>{ const tr=createItemRow({item_code:'',item_name:'',price:'',discount:'',manual:true}); selectItemRow(tr); refreshCountAfterRowEdit(); const c=tr&&tr.querySelector('.f-code'); if(c) c.focus(); });
 function resetToHome(){
   for(const e of selectedFiles){ try{URL.revokeObjectURL(e.url);}catch(_){} } selectedFiles=[];
   if(_pendingCapture){ try{URL.revokeObjectURL(_pendingCapture.url);}catch(_){} _pendingCapture=null; }
@@ -1403,9 +1442,11 @@ function adjRow(a){
   const rangeStr=(window.MiniCostV2&&MiniCostV2.discounts.formatSaleRange)?MiniCostV2.discounts.formatSaleRange(a.sale_from||a.saleFrom,a.sale_to||a.saleTo):((a.sale_from&&a.sale_to)?(a.sale_from+' ~ '+a.sale_to):(a.sale_to||''));
   const brandChip=a.brand?'<span class="chip blue brand-chip">'+esc(a.brand)+'</span>':'';
   const rangeChip=rangeStr?'<span class="chip grey sale-range-chip">'+esc(rangeStr)+'</span>':'';
-  const chips=(a.kind==='wishlist'?'<span class="chip green">'+esc(T('打折中'))+'</span>':'<span class="chip yellow">'+esc(T('可能可调价'))+'</span><span class="chip grey">'+esc(T('到店核对'))+'</span>')+brandChip+rangeChip+(due?'<span class="chip blue deadline-chip">'+esc(due)+'</span>':'')+(a.ending_label?'<span class="chip grey">'+esc(T(a.ending_label))+'</span>':'');
+  const isClear=String(a.ending_label||'')==='清仓特价';
+  const flags='<div class="flag-line">'+(a.kind==='wishlist'?'<span class="chip green">'+esc(T('打折中'))+'</span>':Shell.flagBadge('adj'))+(isClear?Shell.flagBadge('clear'):'')+'</div>';
+  const chips=(a.kind==='wishlist'?'':'<span class="chip grey">'+esc(T('到店核对'))+'</span>')+brandChip+rangeChip+(due?'<span class="chip blue deadline-chip">'+esc(due)+'</span>':'')+(a.ending_label&&!isClear?'<span class="chip grey">'+esc(T(a.ending_label))+'</span>':'');
   const photoBtn=(a.receipt_id!==undefined&&a.receipt_id!==null)?'<div><button type="button" class="v2-photo-btn" data-view-photo="'+esc(a.receipt_id)+'">📷 '+esc(window.MiniCostV2?MiniCostV2.tr('查看原票照片','View Original Photo'):'查看原票照片')+'</button></div>':'';
-  row.innerHTML='<div class="m"><div class="t">'+esc(a.item_name||'')+'</div><div class="d">'+esc(desc)+'</div><div class="chips">'+chips+'</div>'+photoBtn+'</div><div class="chev">›</div>';
+  row.innerHTML='<div class="m"><div class="t">'+esc(a.item_name||'')+'</div>'+flags+'<div class="d">'+esc(desc)+'</div>'+(chips?'<div class="chips">'+chips+'</div>':'')+photoBtn+'</div><div class="chev">›</div>';
   const pbtn=row.querySelector('[data-view-photo]');
   if(pbtn) pbtn.addEventListener('click',ev=>{ ev.stopPropagation(); if(window.MiniCostV2) MiniCostV2.photos.openViewer(a.receipt_id, (a.item_name||'')+' · '+(a.purchase_date||'')); });
   row.addEventListener('click',()=>openAdjDetail(a.id));
@@ -1424,8 +1465,8 @@ async function renderAdjust(){
     const inWin=sortRecs(all.filter(r=>{ const n=Shell.daysLeft(r.purchase_date); return n!==null&&n>=0; }));
     win.innerHTML='';
     if(!inWin.length){ win.innerHTML='<div class="empty">'+esc(T('30 天内没有小票'))+'</div>'; return; }
-    inWin.slice(0,3).forEach(r=>{ const row=document.createElement('div'); row.className='row'; const d=recDate(r); const chip=adjMap.has(String(r.id))?'<span class="chip yellow">'+esc(T('可能可调价'))+'</span>':Shell.leftChip(r.purchase_date);
-      row.innerHTML='<div class="m"><div class="t">'+esc(Shell.fmtShort(d)+' · #'+(r.store_code||'—'))+'</div><div class="d">'+esc(T('{n} 件',{n:recCount(r)})+' · '+Shell.money(r.total))+'</div></div><div class="r">'+chip+'</div><div class="chev">›</div>';
+    inWin.slice(0,3).forEach(r=>{ const row=document.createElement('div'); row.className='row'; const d=recDate(r); const hasAdj=adjMap.has(String(r.id)); const chip=hasAdj?'':Shell.leftChip(r.purchase_date);
+      row.innerHTML='<div class="m"><div class="t">'+esc(Shell.fmtShort(d)+' · #'+(r.store_code||'—'))+'</div>'+(hasAdj?'<div class="flag-line">'+Shell.flagBadge('adj')+'</div>':'')+'<div class="d">'+esc(T('{n} 件',{n:recCount(r)})+' · '+Shell.money(r.total))+'</div></div><div class="r">'+chip+'</div><div class="chev">›</div>';
       row.addEventListener('click',()=>openDetail(r.id)); win.appendChild(row); });
     if(inWin.length>3){ const more=document.createElement('div'); more.className='row more'; more.innerHTML='<div class="m"><div class="t">'+esc(T('还有 {n} 张在 30 天内',{n:inWin.length-3}))+'</div></div><div class="chev">›</div>'; more.addEventListener('click',()=>{ recFilter='30'; go('receipts'); }); win.appendChild(more); }
   }catch(e){ win.innerHTML='<div class="empty warn">'+esc(T('读取失败：{e}',{e:(e&&e.message?e.message:e)}))+'</div>'; }
@@ -1440,7 +1481,8 @@ function renderAdjDetail(){
   const kv=(k,v)=>'<div class="kv"><span>'+esc(T(k))+'</span><b>'+esc(v)+'</b></div>';
   const src=T(window.MiniCost?MiniCost.sourceLabel(a.source):'网友分享');
   let h='<div class="cardx pad"><div class="row static" style="padding:0;min-height:0"><div class="m"><div class="t">'+esc(a.item_name||'')+'</div><div class="d">'+esc(a.item_code||'')+'</div></div></div>';
-  if(a.ending_label) h+='<div class="chips"><span class="chip grey">'+esc(T(a.ending_label))+'</span></div>';
+  h+='<div class="flag-line">'+(a.kind==='wishlist'?'':Shell.flagBadge('adj'))+(String(a.ending_label||'')==='清仓特价'?Shell.flagBadge('clear'):'')+'</div>';
+  if(a.ending_label && String(a.ending_label)!=='清仓特价') h+='<div class="chips"><span class="chip grey">'+esc(T(a.ending_label))+'</span></div>';
   h+='<div class="pricebox"><div><div class="k">'+esc(T('实付'))+'</div><div class="v">$'+Number(a.paid).toFixed(2)+'</div></div><div><div class="k">'+esc(T('现价'))+'</div><div class="v">$'+Number(a.now).toFixed(2)+'</div></div><div class="save"><div class="k">'+esc(T('可退'))+'</div><div class="v">$'+Number(a.refund).toFixed(2)+'</div></div></div>';
   const detRange=(window.MiniCostV2&&MiniCostV2.discounts.formatSaleRange)?MiniCostV2.discounts.formatSaleRange(a.sale_from,a.sale_to):((a.sale_from||'')+' ~ '+(a.sale_to||''));
   h+='<div style="margin-top:12px">'+(a.brand?kv('品牌',a.brand):'')+kv('购买日期',Shell.fmtFull(d)+' · #'+(a.store_code||'—'))+kv('调价截止',a.deadline||Shell.fmtFull(dl))+kv('优惠期',detRange||T('官网未注明期限'))+kv('来源',src+(a.source_note?' · '+a.source_note:''))+'</div>';
@@ -1715,6 +1757,99 @@ if(_rb) _rb.addEventListener('click',async()=>{
     renderHistorySearch();
   });
 
+  // ===== 2026-12-29 .97 清仓价提示栏（可开关，记住选择）=====
+  const CLEARANCE_KEY = 'mini_cost_clearance_enabled';
+  const CLEARANCE_PREVIEW = 5;
+  let _clearanceExpanded = false;
+  function isClearanceEnabled() {
+    try { const v = localStorage.getItem(CLEARANCE_KEY); return v === null ? true : v === '1'; } catch (e) { return true; }
+  }
+  function setClearanceEnabled(on) { try { localStorage.setItem(CLEARANCE_KEY, on ? '1' : '0'); } catch (e) {} }
+  function localTodayISO() { const d = new Date(); const p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
+  function daysAgoISO(days) { const d = new Date(); d.setDate(d.getDate() - days); const p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
+  function receiptISO(rec) { const d = recDate(rec); if (!d) return ''; const p = n => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()); }
+  function endsWith97(v) { const n = Number(v); return Number.isFinite(n) && n > 0 && n.toFixed(2).endsWith('.97'); }
+  // 当前有效、价格以 .97 结尾，按货号去重；30 天内买过或在待购清单的排前面
+  function collectClearance(snap, recs, wishItems) {
+    const today = localTodayISO();
+    const valid = (window.MiniCostV2 && MiniCostV2.discounts.isCurrentlyValid) ? MiniCostV2.discounts.isCurrentlyValid : null;
+    const byCode = new Map();
+    for (const d of ((snap && snap.items) || [])) {
+      if (!d || d.status === 'inactive') continue;
+      const code = String(d.item_code || '').trim();
+      if (!code || !endsWith97(d.salePrice)) continue;
+      if (valid ? !valid(d, today) : !(d.saleTo && d.saleTo >= today)) continue;
+      const prev = byCode.get(code);
+      if (!prev || String(d.saleFrom || '') > String(prev.saleFrom || '')) byCode.set(code, d);
+    }
+    const since = daysAgoISO(30);
+    const bought = new Set();
+    for (const rec of (recs || [])) {
+      const iso = receiptISO(rec);
+      if (!iso || iso < since || iso > today) continue;
+      for (const it of (rec.items || [])) { if (it && !it.is_discount && !it.is_fee && it.item_code) bought.add(String(it.item_code).trim()); }
+    }
+    const wished = new Set((wishItems || []).map(w => String(w.item_code || '').trim()).filter(Boolean));
+    const out = [...byCode.values()].map(d => {
+      const code = String(d.item_code).trim();
+      const reg = d.regularPrice != null && d.regularPrice !== '' ? Number(d.regularPrice) : null;
+      const sale = Number(d.salePrice);
+      return {
+        item_code: code, item_name: d.name || code, name_zh: d.name_zh || '', brand: d.brand || '',
+        salePrice: sale,
+        discount: (reg != null && Number.isFinite(reg) && reg > sale + 0.004) ? Math.round((reg - sale) * 100) / 100 : null,
+        foundDate: String(d.saleFrom || '').slice(0, 10),
+        boughtRecently: bought.has(code), inWishlist: wished.has(code)
+      };
+    });
+    out.sort((a, b) => {
+      const pa = (a.boughtRecently || a.inWishlist) ? 1 : 0, pb = (b.boughtRecently || b.inWishlist) ? 1 : 0;
+      if (pa !== pb) return pb - pa;
+      if (a.boughtRecently !== b.boughtRecently) return a.boughtRecently ? -1 : 1;
+      if (a.foundDate !== b.foundDate) return b.foundDate.localeCompare(a.foundDate);
+      return a.item_code.localeCompare(b.item_code);
+    });
+    return out;
+  }
+  async function renderClearanceSection(snap, recs, wishItems) {
+    const box = $('clearanceList'), toggle = $('clearanceToggle'), lbl = $('clearanceToggleLabel');
+    if (!box) return;
+    const on = isClearanceEnabled();
+    if (toggle) toggle.checked = on;
+    if (lbl) lbl.textContent = MiniCostV2.tr(on ? '已开启' : '已关闭', on ? 'On' : 'Off');
+    if (!on) {
+      box.innerHTML = '<div class="empty">' + esc(MiniCostV2.tr('已关闭 .97 清仓价提醒，打开开关可查看', '.97 clearance alerts off')) + '</div>';
+      return;
+    }
+    const list = collectClearance(snap, recs, wishItems);
+    const note = '<div class="clearance-note">' + esc(MiniCostV2.tr('清仓价和库存可能因门店而异，以门店实际为准。', 'Clearance prices and stock may vary by store. Check in store.')) + '</div>';
+    if (!list.length) {
+      box.innerHTML = '<div class="empty">' + esc(MiniCostV2.tr('目前没有有效的 .97 清仓价', 'No active .97 clearance prices right now')) + '</div>' + note;
+      return;
+    }
+    const shown = _clearanceExpanded ? list : list.slice(0, CLEARANCE_PREVIEW);
+    const en = window.I18N && I18N.lang() === 'en';
+    let h = '<div class="clearance-count">' + esc(MiniCostV2.tr('共 ' + list.length + ' 件', list.length + ' items')) + '</div>';
+    h += shown.map(c => {
+      const tags = (c.boughtRecently ? '<span class="chip blue">' + esc(MiniCostV2.tr('30 天内买过', 'Bought in last 30 days')) + '</span>' : '')
+        + (c.inWishlist ? '<span class="chip green">' + esc(MiniCostV2.tr('在待购清单', 'On wishlist')) + '</span>' : '')
+        + (c.brand ? '<span class="chip blue brand-chip">' + esc(c.brand) + '</span>' : '');
+      const zh = (!en && c.name_zh) ? ' · ' + esc(c.name_zh) : '';
+      const found = c.foundDate ? ' · ' + esc(MiniCostV2.tr('发现日期 ', 'Found ') + c.foundDate) : '';
+      const disc = c.discount != null ? ' · ' + esc(MiniCostV2.tr('省 $' + c.discount.toFixed(2), 'Save $' + c.discount.toFixed(2))) : '';
+      return '<div class="row static clearance-row" data-code="' + esc(c.item_code) + '"><div class="m"><div class="t">' + esc(c.item_name) + zh + '</div>'
+        + '<div class="flag-line">' + Shell.flagBadge('clear') + '</div>'
+        + '<div class="d">#' + esc(c.item_code) + ' · <b class="clearance-price">$' + c.salePrice.toFixed(2) + '</b>' + disc + found + '</div>'
+        + (tags ? '<div class="chips">' + tags + '</div>' : '') + '</div></div>';
+    }).join('');
+    if (list.length > CLEARANCE_PREVIEW) {
+      h += '<div class="row more clearance-more"><div class="m"><div class="t">' + esc(_clearanceExpanded ? MiniCostV2.tr('收起', 'Show less') : MiniCostV2.tr('查看更多（还有 ' + (list.length - CLEARANCE_PREVIEW) + ' 件）', 'See more (' + (list.length - CLEARANCE_PREVIEW) + ' more)')) + '</div></div><div class="chev">' + (_clearanceExpanded ? '⌃' : '›') + '</div></div>';
+    }
+    box.innerHTML = h + note;
+    const more = box.querySelector('.clearance-more');
+    if (more) more.addEventListener('click', () => { _clearanceExpanded = !_clearanceExpanded; renderClearanceSection(snap, recs, wishItems); });
+  }
+
   async function renderFocusedHomeModules() {
     const wishBox = $('wishDealsList'), freqBox = $('frequentDealsList'), freqToggle = $('frequentDealsToggle'), freqLbl = $('frequentToggleLabel');
     if (!wishBox || !freqBox) return;
@@ -1732,6 +1867,11 @@ if(_rb) _rb.addEventListener('click',async()=>{
       }
     } catch (e) {}
     const wDeals = MiniCostV2.discounts.matchWishlistDeals(wishItems, dMap);
+    // 清仓栏独立渲染，出错也不影响其他提醒
+    try {
+      const cRecs = _recCache.length ? _recCache : await idbAll().catch(() => []);
+      await renderClearanceSection(snap, cRecs, wishItems);
+    } catch (e) { console.warn('clearance', e); }
     if (!wDeals.length) {
       wishBox.innerHTML = '<div class="empty">' + esc(MiniCostV2.tr('待购清单暂未发现打折商品（可在「待购」或「商品总库」添加）', 'No wishlist items on discount yet')) + '</div>';
     } else {
@@ -1793,6 +1933,9 @@ if(_rb) _rb.addEventListener('click',async()=>{
       }).join('');
     }
   }
+
+  const ct = $('clearanceToggle');
+  if (ct && !ct.dataset.bound) { ct.dataset.bound = '1'; ct.addEventListener('change', () => { setClearanceEnabled(ct.checked); renderFocusedHomeModules(); }); }
 
   const ft = $('frequentDealsToggle');
   if (ft) ft.addEventListener('change', () => {

@@ -4,6 +4,10 @@
 // 跟随系统时，系统语言是 zh 开头就用中文，其他情况用英文。
 (function(){
 const EN = {
+  '.97 清仓价':'.97 Clearance Prices',
+  '清仓 .97':'Clearance .97',
+  '已调价':'Adjusted',
+  '点一下某一行，那一行下面会出现「+ 折扣」「+ 环保费/押金」「+ 下方插商品」。':'Tap a row to show “+ Discount”, “+ Fee / Deposit” and “+ Item below” under it.',
   '社区':'Community',
   '确认调价':'Confirm Adjustment',
   '已确认调价':'Adjustment Confirmed',
